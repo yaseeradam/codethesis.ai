@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateAcademicAI } from '@/lib/ai';
 import { getCurrentUser } from '@/lib/auth';
 import { deductUserCredits, getUserById } from '@/lib/db';
+import { verifyProjectFiles } from '@/lib/codeVerifier';
 
 export async function POST(req: NextRequest) {
   try {
@@ -109,6 +110,19 @@ Respond strictly in valid JSON format with this exact structure:
 
     if (!parsedResult.modifiedCode || typeof parsedResult.modifiedCode !== 'string') {
       throw new Error('AI did not return valid modified code.');
+    }
+
+    const targetName = parsedResult.fileName || fileName;
+    const verification = await verifyProjectFiles({ [targetName]: parsedResult.modifiedCode });
+    if (!verification.passed) {
+      const errMsg = verification.checks.find((c) => !c.passed)?.error || 'Syntax verification failed';
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Modified code failed automated verification (${errMsg}). Your previous working code was preserved.`,
+        },
+        { status: 422 }
+      );
     }
 
     let remainingCredits: number | undefined;

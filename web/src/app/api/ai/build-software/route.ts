@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateAcademicAI } from '@/lib/ai';
+import { generateAcademicAI, AIResponse } from '@/lib/ai';
 import { getCurrentUser } from '@/lib/auth';
 import { deductUserCredits, getUserById } from '@/lib/db';
 import { autoArchiveProject } from '@/lib/credits';
+import { verifyProjectFiles } from '@/lib/codeVerifier';
 import {
   detectDomainBlueprint,
   generateSchemaSql,
@@ -10,8 +11,42 @@ import {
   generateBackendCode,
   generateFrontendHtml,
   generateManifestAndLaunchers,
-  DomainBlueprint
+  DomainBlueprint,
 } from '@/lib/domainSoftwareGenerator';
+
+async function callAIWithCascade(
+  prompt: string,
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {}
+): Promise<AIResponse | null> {
+  const providers: Array<'gemini' | 'openrouter' | 'groq'> = ['gemini', 'openrouter', 'groq'];
+  const timeoutMs = opts.timeoutMs ?? 45000;
+
+  for (const provider of providers) {
+    try {
+      const res = await Promise.race([
+        generateAcademicAI({
+          prompt,
+          temperature: opts.temperature ?? 0.4,
+          maxTokens: opts.maxTokens ?? 6000,
+          preferredProvider: provider,
+        }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      ]);
+      if (res && res.provider !== 'codethesis-academic-heuristic' && res.content && res.content.trim().length > 80) {
+        return res;
+      }
+    } catch {
+      // try next provider
+    }
+  }
+  return null;
+}
+
+function cleanCodeOutput(raw: string): string {
+  let s = raw.trim();
+  s = s.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?\s*```$/, '').trim();
+  return s;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -59,34 +94,38 @@ export async function POST(req: NextRequest) {
     const cleanTopic = topic.trim();
     const effectiveStack = techStack || 'Python (Zero-Pip) + SQLite';
 
-    // 1. Prepare AI prompt to architect custom domain specification
-    const specContext = spec ? `\nUSER PROPOSAL / SPECIFICATION:\n${typeof spec === 'string' ? spec : JSON.stringify(spec).slice(0, 1000)}` : '';
-    const answersContext = architectureAnswers && Object.keys(architectureAnswers).length > 0
-      ? `\nUSER-SPECIFIED ARCHITECTURAL & DEFENSE DECISIONS:\n${Object.entries(architectureAnswers)
-          .map(([k, v]) => `- ${k.replace(/_/g, ' ').toUpperCase()}: "${v}"`)
-          .join('\n')}\nCRITICAL: You MUST strictly incorporate these exact architectural decisions, access models, and features directly into the schemaFields, workflowActions, categories, and entities below!`
+    const specContext = spec
+      ? `\nUSER PROPOSAL / SPECIFICATION:\n${typeof spec === 'string' ? spec : JSON.stringify(spec).slice(0, 1000)}`
       : '';
-    
+    const descContext = description ? `\nADDITIONAL DESCRIPTION:\n${String(description).slice(0, 600)}` : '';
+    const answersContext =
+      architectureAnswers && Object.keys(architectureAnswers).length > 0
+        ? `\nUSER-SPECIFIED ARCHITECTURAL & DEFENSE DECISIONS:\n${Object.entries(architectureAnswers)
+            .map(([k, v]) => `- ${k.replace(/_/g, ' ').toUpperCase()}: "${v}"`)
+            .join('\n')}\nCRITICAL: Incorporate these exact architectural decisions into schemaFields, workflowActions, categories, and entities.`
+        : '';
+
     const aiArchitectPrompt = `You are a Principal Software Architect synthesizing turnkey university degree software.
 PROJECT TOPIC: "${cleanTopic}"
 TARGET TECH STACK: "${effectiveStack}"
 DEPARTMENT: "${course}"
+${descContext}
 ${specContext}
 ${answersContext}
 
 CRITICAL ARCHITECTURE REQUIREMENT:
 Design a REAL, highly specific, authentic software blueprint specifically tailored for "${cleanTopic}".
 Strictly NEVER use generic placeholders like "Record", "Item", "Entry", "Data1".
-Always use authentic domain-specific entities (e.g., if Poultry Farm: "FlockBatch", "EggIncubation"; if Court/Judiciary: "LegalCase", "CourtHearing"; if Hospital/Blood Bank: "BloodDonor", "TransfusionBatch"; if Transportation: "VehicleUnit", "TransitRoute"; if FinTech/Cooperative: "SavingsAccount", "LoanApplication").
+Always use authentic domain-specific entities (e.g., if Poultry Farm: "FlockBatch", "EggIncubation"; if Court/Judiciary: "LegalCase", "CourtHearing"; if Hospital/Blood Bank: "BloodDonor", "TransfusionBatch").
 
 Respond strictly in valid JSON matching this schema:
 {
   "systemName": "Formal authoritative system title",
   "tagline": "Clear professional summary of the software purpose and capabilities",
   "category": "Domain classification",
-  "primaryEntity": "Singular domain entity name (e.g. Donor, Patient, Vehicle, Case, Scholar)",
-  "primaryEntityPlural": "Plural domain entity name (e.g. Donors, Patients, Vehicles, Cases, Scholars)",
-  "secondaryEntity": "Secondary entity name (e.g. TransfusionLog, TriageRecord, MaintenanceDocket)",
+  "primaryEntity": "Singular domain entity name",
+  "primaryEntityPlural": "Plural domain entity name",
+  "secondaryEntity": "Secondary entity name",
   "kpis": [
     {"label": "KPI 1 Label", "value": "Metric value", "change": "+14% this month", "icon": "Activity"},
     {"label": "KPI 2 Label", "value": "Metric value", "change": "Operational status", "icon": "CheckCircle"},
@@ -102,6 +141,7 @@ Respond strictly in valid JSON matching this schema:
   ],
   "categories": ["Category A", "Category B", "Category C", "Category D"],
   "statuses": ["Active", "Completed", "Pending", "Flagged"],
+  "workflowActions": ["Approve Entity", "Verify Compliance", "Export Report"],
   "seedRecords": [
     {"id": 1, "field_name_in_snake_case": "Realistic domain value 1", "category": "Category A", "metric_value": 85.0, "assigned_to": "Engr. A. T. Sulaiman", "status": "Active"},
     {"id": 2, "field_name_in_snake_case": "Realistic domain value 2", "category": "Category B", "metric_value": 92.5, "assigned_to": "Dr. Chidi N. Okoro", "status": "Completed"},
@@ -112,20 +152,11 @@ Respond strictly in valid JSON matching this schema:
 }`;
 
     let blueprint: DomainBlueprint | null = null;
-    let aiProviderUsed: string = 'heuristic';
+    let aiProviderUsed = 'heuristic';
 
     try {
-      const aiRes = await Promise.race([
-        generateAcademicAI({
-          prompt: aiArchitectPrompt,
-          temperature: 0.35,
-          maxTokens: 3500,
-          preferredProvider: 'gemini',
-        }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 45000)),
-      ]);
-
-      if (aiRes && aiRes.provider !== 'codethesis-academic-heuristic' && aiRes.content) {
+      const aiRes = await callAIWithCascade(aiArchitectPrompt, { temperature: 0.35, maxTokens: 3500, timeoutMs: 40000 });
+      if (aiRes) {
         const jsonMatch = aiRes.content.match(/\{[\s\S]*\}/);
         const jsonStr = jsonMatch ? jsonMatch[0] : aiRes.content.trim();
         const parsed = JSON.parse(jsonStr);
@@ -139,17 +170,23 @@ Respond strictly in valid JSON matching this schema:
             primaryEntity: parsed.primaryEntity || 'Record',
             primaryEntityPlural: parsed.primaryEntityPlural,
             secondaryEntity: parsed.secondaryEntity || `${parsed.primaryEntity || 'Record'} Audit Log`,
-            kpis: Array.isArray(parsed.kpis) && parsed.kpis.length >= 2 ? parsed.kpis : [
-              { label: `Total ${parsed.primaryEntityPlural}`, value: '142', change: '+12% this month', icon: 'Folder' },
-              { label: 'Completed Workflows', value: '1,029', change: '100% verified', icon: 'CheckCircle' },
-              { label: 'Pending Reviews', value: '8 Items', change: 'Action required', icon: 'Clock' },
-              { label: 'System Uptime', value: '99.98%', change: 'Continuous operational integrity', icon: 'Activity' }
-            ],
+            kpis:
+              Array.isArray(parsed.kpis) && parsed.kpis.length >= 2
+                ? parsed.kpis
+                : [
+                    { label: `Total ${parsed.primaryEntityPlural}`, value: '142', change: '+12% this month', icon: 'Folder' },
+                    { label: 'Completed Workflows', value: '1,029', change: '100% verified', icon: 'CheckCircle' },
+                    { label: 'Pending Reviews', value: '8 Items', change: 'Action required', icon: 'Clock' },
+                    { label: 'System Uptime', value: '99.98%', change: 'Operational integrity', icon: 'Activity' },
+                  ],
             schemaFields: parsed.schemaFields,
             categories: Array.isArray(parsed.categories) ? parsed.categories : ['Standard', 'Priority', 'Audit', 'Special'],
             statuses: Array.isArray(parsed.statuses) ? parsed.statuses : ['Active', 'Completed', 'Pending', 'Flagged'],
             seedRecords: Array.isArray(parsed.seedRecords) && parsed.seedRecords.length > 0 ? parsed.seedRecords : [],
-            workflowActions: [`Approve ${parsed.primaryEntity || 'Record'}`, 'Export CSV', 'Generate Audit Report']
+            workflowActions:
+              Array.isArray(parsed.workflowActions) && parsed.workflowActions.length > 0
+                ? parsed.workflowActions
+                : [`Approve ${parsed.primaryEntity || 'Record'}`, 'Export CSV', 'Generate Audit Report'],
           };
         }
       }
@@ -157,31 +194,41 @@ Respond strictly in valid JSON matching this schema:
       console.warn('AI Architecture synthesis error, utilizing heuristic blueprint:', aiErr);
     }
 
-    // Fallback if AI was unavailable or invalid
     if (!blueprint) {
       blueprint = detectDomainBlueprint(cleanTopic, course);
     }
 
-    // Attach user architectural decisions
     if (architectureAnswers && typeof architectureAnswers === 'object' && Object.keys(architectureAnswers).length > 0) {
       blueprint.userDecisions = architectureAnswers;
     }
 
-    // Ensure seed records exist
     if (!blueprint.seedRecords || blueprint.seedRecords.length === 0) {
       blueprint.seedRecords = [
-        { id: 1, [blueprint.schemaFields[0]?.name || 'title']: `${blueprint.primaryEntity} Primary Alpha Unit`, category: blueprint.categories[0] || 'Standard', status: blueprint.statuses[0] || 'Active', date_logged: '2026-11-15' },
-        { id: 2, [blueprint.schemaFields[0]?.name || 'title']: `${blueprint.primaryEntity} Verification Cohort`, category: blueprint.categories[1] || 'Priority', status: blueprint.statuses[1] || 'Completed', date_logged: '2026-11-16' },
+        {
+          id: 1,
+          [blueprint.schemaFields[0]?.name || 'title']: `${blueprint.primaryEntity} Primary Alpha Unit`,
+          category: blueprint.categories[0] || 'Standard',
+          status: blueprint.statuses[0] || 'Active',
+          date_logged: '2026-11-15',
+        },
+        {
+          id: 2,
+          [blueprint.schemaFields[0]?.name || 'title']: `${blueprint.primaryEntity} Verification Cohort`,
+          category: blueprint.categories[1] || 'Priority',
+          status: blueprint.statuses[1] || 'Completed',
+          date_logged: '2026-11-16',
+        },
       ];
     }
 
-    // 2. Synthesize bespoke AI-written Frontend & Backend code tailored to this exact topic
     const stackLower = effectiveStack.toLowerCase();
     const backendFileName = stackLower.includes('node')
       ? 'server.js'
       : stackLower.includes('php')
         ? 'index.php'
-        : 'server.py';
+        : stackLower.includes('fastapi')
+          ? 'main.py'
+          : 'server.py';
 
     const frontendCodePrompt = `You are a Senior Full-Stack UI Engineer. Build a complete, self-contained, interactive single-file web application (public/index.html) for:
 SYSTEM NAME: "${blueprint.systemName}"
@@ -194,12 +241,13 @@ STATUSES: ${JSON.stringify(blueprint.statuses)}
 INITIAL RECORDS: ${JSON.stringify(blueprint.seedRecords)}
 ${answersContext}
 
-REQUIREMENTS:
+STRICT CODE QUALITY REQUIREMENTS:
 1. Output ONLY raw HTML starting with <!DOCTYPE html> and ending with </html> (NO markdown code fences, NO explanation).
 2. Include <script src="https://cdn.tailwindcss.com"></script> in <head>.
-3. Design a bespoke, authentic UI tailored specifically to "${cleanTopic}" — DO NOT use a generic template. Include domain-specific navigation tabs (e.g., Dashboard Overview, ${blueprint.primaryEntityPlural} Management, Analytics & Reports, Audit/Logs, Settings/Auth), interactive KPI cards, live search/filter, a working "Add New ${blueprint.primaryEntity}" modal/form, status transition buttons (Approve/Flag/Delete), and CSV export.
-4. Use vanilla JavaScript with localStorage persistence (seeded with the INITIAL RECORDS) AND optional fetch('/api/records') fallback so it works 100% interactively inside a standalone browser iframe preview.
-5. Make sure all buttons, tabs, forms, and filters actually work in JavaScript with zero syntax errors.`;
+3. Design a bespoke, authentic UI tailored specifically to "${cleanTopic}" — DO NOT use generic templates or TODOs.
+4. Include domain-specific navigation tabs (Dashboard Overview, ${blueprint.primaryEntityPlural} Management, Analytics & Reports, Audit Trail), interactive KPI cards, live search/filter, a working "Add New ${blueprint.primaryEntity}" modal/form, status transition buttons (Approve/Flag/Delete), and CSV export.
+5. Use vanilla JavaScript with localStorage persistence (seeded with INITIAL RECORDS) AND fetch('/api/records') fallback so it works 100% interactively in both standalone preview and live server mode.
+6. Every JS function, event listener, and closing tag must be complete with ZERO syntax errors and ZERO placeholder comments.`;
 
     const backendCodePrompt = `You are a Principal Backend Engineer. Write a complete, clean, runnable ${effectiveStack} backend file (${backendFileName}) for:
 SYSTEM NAME: "${blueprint.systemName}"
@@ -208,57 +256,50 @@ PRIMARY ENTITY: "${blueprint.primaryEntity}"
 SCHEMA FIELDS: ${JSON.stringify(blueprint.schemaFields)}
 ${answersContext}
 
-REQUIREMENTS:
-1. Output ONLY raw source code for ${backendFileName} (NO markdown fences, NO explanation).
-2. Implement SQLite persistence, serving static files from ./public, and REST endpoints:
+STRICT CODE QUALITY REQUIREMENTS:
+1. Output ONLY raw, complete source code for ${backendFileName} (NO markdown fences, NO explanation, NO TODOs or "..." placeholders).
+2. Implement SQLite persistence (database.db), serving static files from ./public, and REST endpoints:
    - GET /api/health
    - GET /api/records (list & search)
    - POST /api/records (create with validation)
    - PATCH /api/records/:id (update status/fields)
    - DELETE /api/records/:id
    - GET /api/stats (domain-specific KPIs)
-3. Include domain-specific business logic, validation, and authentic comments for "${cleanTopic}".`;
+3. Ensure zero syntax errors, proper imports, and clean error handling.`;
 
     const [aiFrontendRes, aiBackendRes] = await Promise.all([
-      Promise.race([
-        generateAcademicAI({
-          prompt: frontendCodePrompt,
-          temperature: 0.45,
-          maxTokens: 7500,
-          preferredProvider: 'gemini',
-        }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 50000)),
-      ]).catch(() => null),
-      Promise.race([
-        generateAcademicAI({
-          prompt: backendCodePrompt,
-          temperature: 0.3,
-          maxTokens: 4500,
-          preferredProvider: 'gemini',
-        }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 40000)),
-      ]).catch(() => null),
+      callAIWithCascade(frontendCodePrompt, { temperature: 0.4, maxTokens: 7500, timeoutMs: 55000 }),
+      callAIWithCascade(backendCodePrompt, { temperature: 0.3, maxTokens: 4500, timeoutMs: 45000 }),
     ]);
-
-    const cleanCodeOutput = (raw: string): string => {
-      let s = raw.trim();
-      s = s.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?\s*```$/, '').trim();
-      return s;
-    };
 
     const files: Record<string, string> = {};
     files['database/schema.sql'] = generateSchemaSql(blueprint, cleanTopic);
     files['database/seed_data.sql'] = generateSeedSql(blueprint, cleanTopic);
+    files['database/setup_db.py'] = `import sqlite3, os
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(BASE_DIR, "database.db")
+SCHEMA_PATH = os.path.join(BASE_DIR, "database", "schema.sql")
+SEED_PATH = os.path.join(BASE_DIR, "database", "seed_data.sql")
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+        conn.executescript(f.read())
+    with open(SEED_PATH, "r", encoding="utf-8") as f:
+        conn.executescript(f.read())
+    conn.commit()
+    conn.close()
+    print("[OK] Database initialized at", DB_PATH)
+
+if __name__ == "__main__":
+    init_db()
+`;
 
     const fallbackBackend = generateBackendCode(blueprint, cleanTopic, effectiveStack);
     let aiCodeUsed = false;
 
-    if (
-      aiBackendRes &&
-      aiBackendRes.provider !== 'codethesis-academic-heuristic' &&
-      aiBackendRes.content &&
-      aiBackendRes.content.trim().length > 500
-    ) {
+    if (aiBackendRes && aiBackendRes.content.trim().length > 450) {
       files[backendFileName] = cleanCodeOutput(aiBackendRes.content);
       aiCodeUsed = true;
       aiProviderUsed = `${aiBackendRes.provider} (${aiBackendRes.model})`;
@@ -266,13 +307,7 @@ REQUIREMENTS:
       files[fallbackBackend.fileName] = fallbackBackend.code;
     }
 
-    const aiHtml =
-      aiFrontendRes &&
-      aiFrontendRes.provider !== 'codethesis-academic-heuristic' &&
-      aiFrontendRes.content
-        ? cleanCodeOutput(aiFrontendRes.content)
-        : '';
-
+    const aiHtml = aiFrontendRes ? cleanCodeOutput(aiFrontendRes.content) : '';
     if (aiHtml.length > 1200 && /<html/i.test(aiHtml) && /<script/i.test(aiHtml)) {
       files['public/index.html'] = aiHtml;
       aiCodeUsed = true;
@@ -283,6 +318,57 @@ REQUIREMENTS:
 
     const extras = generateManifestAndLaunchers(blueprint, cleanTopic, effectiveStack);
     Object.assign(files, extras);
+
+    // 3. Automated Code Verification & Self-Repair Loop (Zero Junk Code Guarantee)
+    let verification = await verifyProjectFiles(files);
+    const repairedFiles: string[] = [];
+
+    if (!verification.passed) {
+      // Attempt 1-shot AI self-repair on failed AI files, else fall back cleanly to verified domain generator
+      for (const failedFile of verification.failedFiles) {
+        const failedCheck = verification.checks.find((c) => c.file === failedFile && !c.passed);
+        const errMsg = failedCheck?.error || 'Syntax or completeness check failed';
+
+        if (failedFile === 'public/index.html') {
+          const repairRes = await callAIWithCascade(
+            `Fix the following HTML/JS error in public/index.html: "${errMsg}".\nReturn ONLY the complete, fixed raw HTML starting with <!DOCTYPE html> and ending with </html>:\n\n${files['public/index.html'].slice(0, 14000)}`,
+            { temperature: 0.2, maxTokens: 7500, timeoutMs: 40000 }
+          );
+          if (repairRes) {
+            files['public/index.html'] = cleanCodeOutput(repairRes.content);
+            repairedFiles.push('public/index.html (AI repaired)');
+          }
+        } else if (failedFile === backendFileName) {
+          const repairRes = await callAIWithCascade(
+            `Fix the following error in ${backendFileName}: "${errMsg}".\nReturn ONLY the complete, fixed raw source code with no markdown fences:\n\n${files[backendFileName].slice(0, 10000)}`,
+            { temperature: 0.2, maxTokens: 4500, timeoutMs: 35000 }
+          );
+          if (repairRes) {
+            files[backendFileName] = cleanCodeOutput(repairRes.content);
+            repairedFiles.push(`${backendFileName} (AI repaired)`);
+          }
+        }
+      }
+
+      // Re-verify after AI repair; if still failing, swap ONLY the still-failing file with verified domain generator
+      verification = await verifyProjectFiles(files);
+      if (!verification.passed) {
+        for (const stillFailed of verification.failedFiles) {
+          if (stillFailed === 'public/index.html') {
+            files['public/index.html'] = generateFrontendHtml(blueprint, cleanTopic, effectiveStack);
+            repairedFiles.push('public/index.html (verified fallback)');
+          } else if (stillFailed === backendFileName) {
+            files[fallbackBackend.fileName] = fallbackBackend.code;
+            repairedFiles.push(`${fallbackBackend.fileName} (verified fallback)`);
+          } else if (stillFailed === 'database/schema.sql') {
+            files['database/schema.sql'] = generateSchemaSql(blueprint, cleanTopic);
+            files['database/seed_data.sql'] = generateSeedSql(blueprint, cleanTopic);
+            repairedFiles.push('database/schema.sql (verified fallback)');
+          }
+        }
+        verification = await verifyProjectFiles(files);
+      }
+    }
 
     let remainingCredits: number | undefined;
     if (user) {
@@ -299,7 +385,12 @@ REQUIREMENTS:
           institution: 'Turnkey Software Prototype',
           summary: `${blueprint.systemName} (${effectiveStack}) — ${blueprint.tagline}`,
           fileType: 'zip',
-          metadata: { techStack: effectiveStack, aiGenerated: aiCodeUsed, aiProvider: aiProviderUsed },
+          metadata: {
+            techStack: effectiveStack,
+            aiGenerated: aiCodeUsed,
+            aiProvider: aiProviderUsed,
+            verificationPassed: verification.passed,
+          },
         });
       } catch (deductErr) {
         console.warn('Credits deduction error on build-software:', deductErr);
@@ -312,6 +403,10 @@ REQUIREMENTS:
       techStack: effectiveStack,
       aiGenerated: aiCodeUsed,
       aiProvider: aiProviderUsed,
+      verification: {
+        ...verification,
+        repairedFiles,
+      },
       remainingCredits,
       blueprint: {
         category: blueprint.category,

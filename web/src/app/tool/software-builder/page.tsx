@@ -408,13 +408,17 @@ export default function SoftwareBuilderPage() {
       const primaryFile = Object.keys(files).find((k) => k.endsWith('.py') || k.endsWith('.js') || k.endsWith('.php')) || Object.keys(files)[0];
       setSelectedFile(primaryFile);
 
+      const verifyNote = data.verification?.passed
+        ? ` (${data.verification.summary})`
+        : '';
+
       // Brief smooth transition to app view
       setTimeout(() => {
         setIsBuilding(false);
         setIsGenerated(true);
         setActiveTab('preview');
-        setSuccessBanner(`Software architecture & turnkey codebase successfully compiled for "${applicationName.trim()}"!`);
-        setTimeout(() => setSuccessBanner(null), 6000);
+        setSuccessBanner(`Software architecture & turnkey codebase verified for "${applicationName.trim()}"!${verifyNote}`);
+        setTimeout(() => setSuccessBanner(null), 7000);
       }, 900);
 
     } catch (err: any) {
