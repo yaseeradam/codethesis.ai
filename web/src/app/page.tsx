@@ -35,15 +35,6 @@ const ACADEMIC_TOOLS = [
     color: 'from-amber-500 to-orange-600',
   },
   {
-    id: 'software-builder',
-    name: 'Software Builder',
-    description: 'Builds unique multi-page Python, Node, or PHP + SQLite apps with automated code verification and 1-click ZIP downloads.',
-    href: '/tool/software-builder',
-    icon: Code2,
-    badge: 'Multi-Page AI',
-    color: 'from-emerald-500 to-teal-600',
-  },
-  {
     id: 'viva-simulator',
     name: 'Viva Defense Simulator',
     description: 'Practice your oral project defense with simulated strict external examiners, real-time voice, and grading.',
@@ -179,7 +170,7 @@ export default function HomePage() {
               </h1>
 
               <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
-                Generate complete 18,000-word 5-chapter thesis dissertations with verified citations, launch runnable turnkey Python repositories, and master your oral viva defense before external examiners.
+                Generate complete 18,000-word 5-chapter thesis dissertations with verified citations, create publication-grade UML &amp; system architecture diagrams, and master your oral viva defense before external examiners.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">

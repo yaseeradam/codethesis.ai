@@ -18,12 +18,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.95,
     },
     {
-      url: `${baseUrl}/tool/software-builder`,
-      lastModified: currentDate,
-      changeFrequency: 'daily' as const,
-      priority: 0.95,
-    },
-    {
       url: `${baseUrl}/tool/uml-diagrams`,
       lastModified: currentDate,
       changeFrequency: 'weekly' as const,

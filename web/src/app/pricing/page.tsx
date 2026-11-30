@@ -130,7 +130,7 @@ export default function PricingPage() {
       popular: true,
       features: [
         'Complete 5-Chapter Thesis (.docx)',
-        'Working Software Prototype (.zip)',
+        'Full Vector UML & ERD Diagrams',
         '15-Slide Viva Defense Deck (.pptx)',
         'AI Viva Defense Simulator Access',
         '20 Academic Generation Credits',
@@ -150,7 +150,7 @@ export default function PricingPage() {
         'Sufficient for 10+ Full Project Bundles',
         'Priority Multi-Provider AI Synthesis',
         'All Nigerian University & Poly Presets',
-        'Zero-Pip Software + Defense Guides',
+        'Full Viva Decks, UMLs & Defense Guides',
         'Dedicated Reseller WhatsApp Support'
       ]
     },
@@ -182,7 +182,7 @@ export default function PricingPage() {
       features: [
         '100 Academic AI Generation Credits',
         'Complete 5-Chapter Thesis (~18,000+ words)',
-        'Zero-Pip Python & SQLite Software Repo',
+        'Supervisor Correction Rewrite Loop',
         'Full Vector UML Studio (All 4 Diagrams)',
         'Unlimited Mock Viva Defense Drills',
         '30–50 Pages ITF Defense Report',
@@ -200,7 +200,7 @@ export default function PricingPage() {
       features: [
         '300 Academic AI Generation Credits',
         'M.Sc & Ph.D Dissertation Architecture',
-        'Complex Multi-Tier Software Systems',
+        'Advanced Empirical & Methodology Synthesis',
         'Custom Crossref Academic DOIs Indexing',
         'Unlimited Viva Simulator Voice Interrogations',
         'Full Chapter-by-Chapter Supervisor Revisions',

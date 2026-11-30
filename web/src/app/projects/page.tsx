@@ -209,11 +209,11 @@ export default function ProjectsPage() {
 
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Source Code Lines</span>
+              <span className="text-xs font-bold uppercase tracking-wider">UML &amp; Figures</span>
               <Code2 className="w-4 h-4 text-emerald-500" />
             </div>
-            <div className="text-2xl font-black text-slate-900">{totalLoc > 0 ? `${totalLoc.toLocaleString()} LoC` : '0 LoC'}</div>
-            <div className="text-[11px] text-emerald-600 font-semibold mt-1">Zero-pip Python & SQLite verified</div>
+            <div className="text-2xl font-black text-slate-900">300 DPI</div>
+            <div className="text-[11px] text-emerald-600 font-semibold mt-1">Domain-unique vector diagrams</div>
           </div>
 
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">

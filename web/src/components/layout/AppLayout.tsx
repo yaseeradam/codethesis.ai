@@ -88,7 +88,6 @@ export default function AppLayout({
   const primaryNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', href: '/dashboard', icon: Home, color: 'text-sky-400' },
     { id: 'thesis', label: 'Thesis Generator', href: '/tool/thesis', icon: FileText, color: 'text-amber-400' },
-    { id: 'software-builder', label: 'Software Builder', href: '/tool/software-builder', icon: Code2, color: 'text-emerald-400' },
     { id: 'uml-diagrams', label: 'UML Diagrams', href: '/tool/uml-diagrams', icon: GitFork, color: 'text-purple-400' },
     { id: 'viva-presentation', label: 'Viva Presentation', href: '/tool/viva-presentation', icon: Presentation, color: 'text-blue-400' },
     { id: 'viva-simulator', label: 'Viva Simulator', href: '/tool/viva-simulator', icon: Mic, color: 'text-yellow-400' },

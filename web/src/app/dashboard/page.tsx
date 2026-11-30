@@ -68,7 +68,6 @@ interface NavItem {
 const primaryNavItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', href: '/dashboard', icon: Home, color: 'text-sky-400' },
   { id: 'thesis', label: 'Thesis Generator', href: '/tool/thesis', icon: FileText, color: 'text-amber-400' },
-  { id: 'software-builder', label: 'Software Builder', href: '/tool/software-builder', icon: Code2, color: 'text-emerald-400' },
   { id: 'uml-diagrams', label: 'UML Diagrams', href: '/tool/uml-diagrams', icon: GitFork, color: 'text-purple-400' },
   { id: 'viva-presentation', label: 'Viva Presentation', href: '/tool/viva-presentation', icon: Presentation, color: 'text-blue-400' },
   { id: 'viva-simulator', label: 'Viva Simulator', href: '/tool/viva-simulator', icon: Mic, color: 'text-yellow-400' },
@@ -101,14 +100,6 @@ const ACADEMIC_TOOLS_9: AcademicTool9[] = [
     href: '/tool/thesis',
     icon: FileText,
     gradient: 'from-amber-400 to-orange-500',
-  },
-  {
-    id: 'software-builder',
-    name: 'Software Builder',
-    description: 'Build & run Python apps with 1-click.',
-    href: '/tool/software-builder',
-    icon: Code2,
-    gradient: 'from-emerald-400 to-teal-500',
   },
   {
     id: 'uml-engine',
@@ -1285,11 +1276,11 @@ function DashboardMain() {
 
                 <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 space-y-1">
                   <h4 className="font-bold text-emerald-900 flex items-center gap-1.5">
-                    <Code2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>2. Software Builder</span>
+                    <GitFork className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>2. UML &amp; System Architecture Engine</span>
                   </h4>
                   <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Builds zero-pip turnkey Python + SQLite desktop & web applications with instant code ZIP downloads.
+                    Generates publication-ready DFD Level 0/1, 3NF Entity-Relationship Diagrams (ERD), Use Cases, and System Flowcharts.
                   </p>
                 </div>
 

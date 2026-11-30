@@ -666,20 +666,20 @@ export default function ThesisToolPage() {
             )}
           </div>
 
-          {/* Thesis-to-Software Upsell Banner */}
+          {/* Thesis-to-Viva Upsell Banner */}
           {showSoftwareUpsell && (
-            <div className="bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
+            <div className="bg-gradient-to-r from-indigo-900 to-blue-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
               <div className="space-y-0.5">
-                <div className="text-xs font-bold text-emerald-300 uppercase tracking-wider">Next Step for Your Defense</div>
+                <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">Next Step for Your Defense</div>
                 <p className="text-xs sm:text-sm font-semibold">
-                  Want working software + Chapter 4 screenshots for this exact thesis? Build your software prototype in 2 minutes.
+                  Need a 15-Slide Viva PowerPoint Deck for this exact thesis? Generate your defense presentation in 1 minute.
                 </p>
               </div>
               <a
-                href={`/tool/software-builder?topic=${encodeURIComponent(effectiveTopic)}&course=${encodeURIComponent(course)}`}
-                className="px-4 py-2 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs rounded-xl whitespace-nowrap flex items-center gap-1.5"
+                href={`/tool/viva-presentation`}
+                className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl whitespace-nowrap flex items-center gap-1.5"
               >
-                <span>Generate Software (2 credits)</span>
+                <span>Generate Viva Deck (1 credit)</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>

@@ -2058,7 +2058,6 @@ export default function AdminDashboardPage() {
                 >
                   <option value="all">All Tools ({adminProjects.length})</option>
                   <option value="thesis">5-Chapter Thesis</option>
-                  <option value="software-builder">Software Builder</option>
                   <option value="viva-presentation">Viva Presentation</option>
                   <option value="siwes-logbook">SIWES Logbook</option>
                   <option value="itf-report">ITF Report</option>
