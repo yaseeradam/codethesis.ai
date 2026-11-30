@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllUsers, updateUser, deleteUser } from '@/lib/db';
+import { getAllUsers, updateUser, deleteUser, createNotification } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 
 export async function GET() {
@@ -23,6 +23,10 @@ export async function GET() {
       role: u.role || 'student',
       status: u.status || 'active',
       licenseId: u.licenseId || null,
+      referralCode: u.referralCode || null,
+      referredBy: u.referredBy || null,
+      referralCount: u.referralCount || 0,
+      referralEarnings: u.referralEarnings || 0,
       createdAt: u.createdAt,
     }));
 
@@ -41,18 +45,29 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { userId, creditsToAdd, newPlan, newStatus, newRole } = body;
+    const { userId, creditsToAdd, newPlan, newStatus, newRole, markReferralPaid } = body;
 
     if (!userId) {
       return NextResponse.json({ success: false, message: 'User ID is required.' }, { status: 400 });
     }
 
     const updates: any = {};
-    if (typeof creditsToAdd === 'number') {
-      const users = await getAllUsers();
-      const current = users.find(u => u.id === userId);
-      if (current) {
-        updates.credits = Math.max(0, current.credits + creditsToAdd);
+    const users = await getAllUsers();
+    const current = users.find(u => u.id === userId);
+    if (typeof creditsToAdd === 'number' && current) {
+      updates.credits = Math.max(0, current.credits + creditsToAdd);
+    }
+    if (markReferralPaid && current) {
+      const paidAmount = current.referralEarnings || 0;
+      updates.referralEarnings = 0;
+      if (paidAmount > 0) {
+        createNotification({
+          userId: current.id,
+          title: 'Ambassador Payout Sent',
+          message: `Your referral commission payout of ₦${paidAmount.toLocaleString()} has been marked as settled.`,
+          type: 'payment',
+          link: '/dashboard',
+        }).catch(() => {});
       }
     }
     if (newPlan) updates.plan = newPlan;

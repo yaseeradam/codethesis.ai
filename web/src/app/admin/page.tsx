@@ -63,6 +63,10 @@ interface StudentUser {
   role?: string;
   status: string;
   licenseId?: string;
+  referralCode?: string | null;
+  referredBy?: string | null;
+  referralCount?: number;
+  referralEarnings?: number;
   createdAt: string;
 }
 
@@ -83,7 +87,7 @@ interface TransactionItem {
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'licenses' | 'credits' | 'ai' | 'students' | 'transactions' | 'developers' | 'security' | 'system'
+    'overview' | 'licenses' | 'credits' | 'ai' | 'students' | 'transactions' | 'referrals' | 'projects' | 'developers' | 'security' | 'system'
   >('overview');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -114,8 +118,8 @@ export default function AdminDashboardPage() {
       assignmentSolver: 1,
     },
     aiEngine: {
-      activeProvider: 'heuristic',
-      modelName: 'gemini-1.5-flash',
+      activeProvider: 'gemini',
+      modelName: 'gemini-2.5-flash',
       temperature: 0.7,
       maxTokens: 8192,
       systemPromptOverride: 'You are CodeThesis AI, the authoritative academic engineering copilot for tertiary university dissertations.',
@@ -176,6 +180,12 @@ export default function AdminDashboardPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [auditLogFilter, setAuditLogFilter] = useState<string>('all');
 
+  // Admin Projects & Broadcast State
+  const [adminProjects, setAdminProjects] = useState<any[]>([]);
+  const [projectToolFilter, setProjectToolFilter] = useState<string>('all');
+  const [broadcastForm, setBroadcastForm] = useState({ title: '', message: '', link: '/pricing' });
+  const [broadcastSending, setBroadcastSending] = useState(false);
+
   // Fetch admin settings & data
   useEffect(() => {
     fetchAdminData();
@@ -203,15 +213,81 @@ export default function AdminDashboardPage() {
         setTransactions(txData.transactions);
       }
 
-      // Load licenses, dev keys, and audit logs
+      // Load licenses, dev keys, audit logs, and projects
       loadLicenses();
       loadDeveloperKeys();
       loadAuditLogs();
+      loadAdminProjects();
     } catch (err) {
       console.error('Failed to load admin data:', err);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function loadAdminProjects() {
+    try {
+      const res = await fetch('/api/admin/projects');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.projects)) {
+        setAdminProjects(data.projects);
+      }
+    } catch (err) {
+      console.error('Failed to load admin projects:', err);
+    }
+  }
+
+  async function handleMarkReferralPaid(userId: string) {
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, markReferralPaid: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStudents(prev => prev.map(s => (s.id === userId ? { ...s, referralEarnings: 0 } : s)));
+        setSaveSuccess('Ambassador commission marked as paid and user notified!');
+        setTimeout(() => setSaveSuccess(null), 4000);
+      }
+    } catch (err) {
+      console.error('Failed to mark referral paid:', err);
+    }
+  }
+
+  async function handleSendBroadcast(e: React.FormEvent) {
+    e.preventDefault();
+    if (!broadcastForm.title.trim() || !broadcastForm.message.trim()) return;
+    setBroadcastSending(true);
+    try {
+      const res = await fetch('/api/admin/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(broadcastForm),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSaveSuccess(data.message || 'Broadcast sent!');
+        setBroadcastForm({ title: '', message: '', link: '/pricing' });
+        setTimeout(() => setSaveSuccess(null), 4000);
+      }
+    } catch (err) {
+      console.error('Broadcast failed:', err);
+    } finally {
+      setBroadcastSending(false);
+    }
+  }
+
+  function downloadCsv(filename: string, headers: string[], rows: any[][]) {
+    const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [headers.map(escape).join(','), ...rows.map(r => r.map(escape).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function loadLicenses() {
@@ -686,6 +762,36 @@ export default function AdminDashboardPage() {
             </button>
 
             {/* TAB: Developer API Keys */}
+            <button
+              onClick={() => setActiveTab('referrals')}
+              className={`w-full flex items-center rounded-xl text-sm font-semibold transition-all active:scale-95 cursor-pointer ${
+                isSidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3.5 py-2.5'
+              } ${
+                activeTab === 'referrals'
+                  ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow-md shadow-sky-600/20'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+              title="Ambassadors & Payouts"
+            >
+              <Award className="w-4 h-4 stroke-[2.2] flex-shrink-0 text-amber-400" />
+              {!isSidebarCollapsed && <span>Ambassadors &amp; Payouts</span>}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('projects')}
+              className={`w-full flex items-center rounded-xl text-sm font-semibold transition-all active:scale-95 cursor-pointer ${
+                isSidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3.5 py-2.5'
+              } ${
+                activeTab === 'projects'
+                  ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow-md shadow-sky-600/20'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+              title="Generated Projects"
+            >
+              <FileText className="w-4 h-4 stroke-[2.2] flex-shrink-0 text-emerald-400" />
+              {!isSidebarCollapsed && <span>Generated Projects</span>}
+            </button>
+
             <button
               onClick={() => setActiveTab('developers')}
               className={`w-full flex items-center rounded-xl text-sm font-semibold transition-all active:scale-95 cursor-pointer ${
@@ -1668,6 +1774,22 @@ export default function AdminDashboardPage() {
                       className="w-full bg-slate-50 border border-slate-200 rounded-full pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsv(
+                        'codethesis_students.csv',
+                        ['Name', 'Email', 'Matric', 'Institution', 'Plan', 'Credits', 'Referral Code', 'Referrals', 'Earnings NGN', 'Joined'],
+                        filteredStudents.map(s => [
+                          s.fullName, s.email, s.matricNumber, s.institution, s.plan, s.credits,
+                          s.referralCode || '', s.referralCount || 0, s.referralEarnings || 0, s.createdAt
+                        ])
+                      )
+                    }
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Export CSV
+                  </button>
                 </div>
               </div>
 
@@ -1786,15 +1908,33 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
 
-                <div className="relative w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Search reference or email..."
-                    value={txSearch}
-                    onChange={e => setTxSearch(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-full pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
+                <div className="flex items-center gap-2">
+                  <div className="relative w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search reference or email..."
+                      value={txSearch}
+                      onChange={e => setTxSearch(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-full pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsv(
+                        'codethesis_transactions.csv',
+                        ['Reference', 'Name', 'Email', 'Amount NGN', 'Channel', 'Plan', 'Status', 'Date'],
+                        filteredTransactions.map(tx => [
+                          tx.reference, tx.userFullName || '', tx.userEmail || tx.userId,
+                          tx.amount, tx.channel || 'card', tx.planId, tx.status, tx.createdAt
+                        ])
+                      )
+                    }
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    Export CSV
+                  </button>
                 </div>
               </div>
 
@@ -1831,6 +1971,130 @@ export default function AdminDashboardPage() {
                         <td className="p-3 text-slate-400 text-[11px]">{tx.createdAt}</td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: CAMPUS AMBASSADORS & REFERRAL PAYOUTS */}
+          {activeTab === 'referrals' && (
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-5">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 tracking-tight">Campus Ambassadors &amp; 25% Commission Payouts</h3>
+                  <p className="text-xs text-slate-500">
+                    Track student referral codes, signups driven, and settle pending NGN commissions.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2 text-xs">
+                    <span className="text-amber-700 font-semibold">Pending Payouts: </span>
+                    <span className="font-black text-amber-950">
+                      ₦{students.reduce((acc, s) => acc + (s.referralEarnings || 0), 0).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200/80 rounded-2xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="p-3">Ambassador</th>
+                      <th className="p-3">Referral Code</th>
+                      <th className="p-3">Referrals</th>
+                      <th className="p-3">Pending Commission</th>
+                      <th className="p-3">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {students
+                      .filter(s => s.referralCode || (s.referralCount || 0) > 0 || (s.referralEarnings || 0) > 0)
+                      .sort((a, b) => (b.referralEarnings || 0) - (a.referralEarnings || 0))
+                      .map(amb => (
+                        <tr key={amb.id} className="hover:bg-slate-50/70">
+                          <td className="p-3">
+                            <p className="font-bold text-slate-900">{amb.fullName}</p>
+                            <p className="text-[10px] text-slate-400">{amb.email}</p>
+                          </td>
+                          <td className="p-3 font-mono font-bold text-indigo-600">{amb.referralCode || '—'}</td>
+                          <td className="p-3 font-bold text-slate-800">{amb.referralCount || 0}</td>
+                          <td className="p-3 font-black text-emerald-700">₦{(amb.referralEarnings || 0).toLocaleString()}</td>
+                          <td className="p-3">
+                            {(amb.referralEarnings || 0) > 0 ? (
+                              <button
+                                onClick={() => handleMarkReferralPaid(amb.id)}
+                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                              >
+                                Mark Paid
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Settled</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: GENERATED PROJECTS INSPECTOR */}
+          {activeTab === 'projects' && (
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 tracking-tight">Student Generated Projects ({adminProjects.length})</h3>
+                  <p className="text-xs text-slate-500">
+                    Inspect all theses, software builds, UMLs, and viva decks created across the platform.
+                  </p>
+                </div>
+                <select
+                  value={projectToolFilter}
+                  onChange={e => setProjectToolFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5 text-xs text-slate-800"
+                >
+                  <option value="all">All Tools ({adminProjects.length})</option>
+                  <option value="thesis">5-Chapter Thesis</option>
+                  <option value="software-builder">Software Builder</option>
+                  <option value="viva-presentation">Viva Presentation</option>
+                  <option value="siwes-logbook">SIWES Logbook</option>
+                  <option value="itf-report">ITF Report</option>
+                </select>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200/80 rounded-2xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="p-3">Title</th>
+                      <th className="p-3">Student</th>
+                      <th className="p-3">Tool</th>
+                      <th className="p-3">Course / Institution</th>
+                      <th className="p-3">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {adminProjects
+                      .filter(p => projectToolFilter === 'all' || p.toolId === projectToolFilter)
+                      .map(p => (
+                        <tr key={p.id} className="hover:bg-slate-50/70">
+                          <td className="p-3 font-bold text-slate-900 max-w-xs truncate" title={p.title}>{p.title}</td>
+                          <td className="p-3">
+                            <p className="font-semibold text-slate-800">{p.userFullName}</p>
+                            <p className="text-[10px] text-slate-400">{p.userEmail}</p>
+                          </td>
+                          <td className="p-3">
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold text-[10px] uppercase">
+                              {p.toolId}
+                            </span>
+                          </td>
+                          <td className="p-3 text-slate-600">{p.course} &bull; {p.institution}</td>
+                          <td className="p-3 text-slate-400 text-[11px]">{new Date(p.createdAt).toLocaleDateString()}</td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -2083,6 +2347,36 @@ export default function AdminDashboardPage() {
                   />
                 </div>
               </div>
+
+              {/* Broadcast In-App Notification to All Students */}
+              <form onSubmit={handleSendBroadcast} className="pt-6 border-t border-slate-200 max-w-xl space-y-3">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">Send In-App Broadcast to All Users</h4>
+                  <p className="text-[11px] text-slate-500">Appears in every student&apos;s notification bell immediately.</p>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Announcement Title (e.g. Defense Bundle Promo!)"
+                  value={broadcastForm.title}
+                  onChange={e => setBroadcastForm(prev => ({ ...prev, title: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Message body..."
+                  value={broadcastForm.message}
+                  onChange={e => setBroadcastForm(prev => ({ ...prev, message: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={broadcastSending || !broadcastForm.title.trim() || !broadcastForm.message.trim()}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{broadcastSending ? 'Sending...' : 'Broadcast to All Users'}</span>
+                </button>
+              </form>
             </div>
           )}
         </div>
