@@ -210,6 +210,7 @@ export default function SoftwareBuilderPage() {
   // Form Inputs (matching new design)
   const [applicationName, setApplicationName] = useState('');
   const [applicationDescription, setApplicationDescription] = useState('');
+  const [userRoles, setUserRoles] = useState('');
   const [selectedTechStack, setSelectedTechStack] = useState<'Python' | 'PHP' | 'JavaScript' | string>('Python');
   const [pageTier, setPageTier] = useState<'standard' | 'complete' | 'enterprise'>('standard');
   const [selectedDatabase, setSelectedDatabase] = useState<'MySQL' | 'PostgreSQL' | 'SQLite' | 'None'>('SQLite');
@@ -317,6 +318,7 @@ export default function SoftwareBuilderPage() {
         body: JSON.stringify({
           topic: applicationName.trim(),
           description: applicationDescription.trim(),
+          userRoles: userRoles.trim(),
           techStack: effectiveTechStack,
           course: course || 'Computer Science',
           features,
@@ -377,6 +379,7 @@ export default function SoftwareBuilderPage() {
         body: JSON.stringify({
           topic: applicationName.trim(),
           description: applicationDescription.trim(),
+          userRoles: userRoles.trim(),
           techStack: effectiveTechStack,
           course: course || 'Computer Science',
           pageTier,
@@ -629,6 +632,20 @@ export default function SoftwareBuilderPage() {
                   </span>
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  User Roles / Actors (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={userRoles}
+                  onChange={(e) => setUserRoles(e.target.value)}
+                  placeholder="e.g. Admin, Doctor, Pharmacist, Patient"
+                  disabled={isBuilding}
+                  className="w-full bg-[#FAFBFD] border border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:bg-white rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-medium outline-none transition-all shadow-2xs disabled:opacity-60"
+                />
+              </div>
             </div>
 
             {/* Section 2: Tech Stack */}
@@ -700,9 +717,14 @@ export default function SoftwareBuilderPage() {
 
             {/* Section 3: Database */}
             <div className="space-y-2 pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <Database className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Database</span>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                  <Database className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Database</span>
+                </div>
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  SQLite = 1-Click Defense Ready
+                </span>
               </div>
 
               <div className="grid grid-cols-4 gap-2">

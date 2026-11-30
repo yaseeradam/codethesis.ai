@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       ? body.supervisor.trim()
       : "[Name of Project Supervisor]";
     const session = (body.session || "2025/2026").trim();
+    const faculty = (body.faculty || "").trim();
     const includeDiagrams = body.includeDiagrams !== false;
     const institutionPreset = String(body.institutionPreset || "fubk").toLowerCase();
 
@@ -572,7 +573,7 @@ export async function POST(req: NextRequest) {
         spacing: { before: 700, after: 300 },
         children: [
           new TextRun({
-            text: `A FINAL YEAR RESEARCH PROJECT DISSERTATION SUBMITTED TO THE DEPARTMENT OF ${course.toUpperCase()}, ${institution.toUpperCase()}, IN PARTIAL FULFILLMENT OF THE REQUIREMENTS FOR THE AWARD OF THE ${presetConfig.degreeLabel} IN ${course.toUpperCase()}.`,
+            text: `A FINAL YEAR RESEARCH PROJECT DISSERTATION SUBMITTED TO THE DEPARTMENT OF ${course.toUpperCase()}${faculty ? `, ${faculty.toUpperCase()}` : ""}, ${institution.toUpperCase()}, IN PARTIAL FULFILLMENT OF THE REQUIREMENTS FOR THE AWARD OF THE ${presetConfig.degreeLabel} IN ${course.toUpperCase()}.`,
             size: 22,
             italics: true,
             font: "Times New Roman",

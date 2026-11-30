@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
     const {
       topic = 'Academic Enterprise System',
       description = '',
+      userRoles = '',
       techStack = 'Python (Zero-Pip) + SQLite',
       course = 'Computer Science',
       pageTier = 'standard',
@@ -134,6 +135,7 @@ export async function POST(req: NextRequest) {
       ? `\nUSER PROPOSAL / SPECIFICATION:\n${typeof spec === 'string' ? spec : JSON.stringify(spec).slice(0, 1000)}`
       : '';
     const descContext = description ? `\nADDITIONAL DESCRIPTION:\n${String(description).slice(0, 600)}` : '';
+    const rolesContext = userRoles ? `\nTARGET USER ROLES / ACTORS:\n${String(userRoles).slice(0, 200)}` : '';
     const answersContext =
       architectureAnswers && Object.keys(architectureAnswers).length > 0
         ? `\nUSER-SPECIFIED ARCHITECTURAL DECISIONS:\n${Object.entries(architectureAnswers)
@@ -148,6 +150,7 @@ TARGET TECH STACK: "${effectiveStack}"
 DEPARTMENT: "${course}"
 REQUIRED PAGE COUNT: Exactly ${tierCfg.pageCount} distinct HTML pages!
 ${descContext}
+${rolesContext}
 ${specContext}
 ${answersContext}
 

@@ -38,6 +38,8 @@ export default function ThesisToolPage() {
   const [studentName, setStudentName] = useState(user?.fullName?.toUpperCase() || '');
   const [matricNumber, setMatricNumber] = useState(user?.matricNumber || '');
   const [session, setSession] = useState('2025/2026');
+  const [faculty, setFaculty] = useState('');
+  const [researchType, setResearchType] = useState<'software' | 'hardware' | 'empirical'>('software');
 
   // Interactive parameter assistant modal state
   const [showParamModal, setShowParamModal] = useState(false);
@@ -86,6 +88,8 @@ export default function ThesisToolPage() {
         studentName,
         matricNumber,
         session,
+        faculty: faculty.trim(),
+        researchType,
         aiCustomContent,
         includeDiagrams,
         institutionPreset,
@@ -199,7 +203,7 @@ export default function ThesisToolPage() {
           institution: effectiveInstitution,
           caseStudy: resolvedCaseStudy,
           supervisor: targetSupervisor,
-          prompt: `Synthesize comprehensive academic research text for Chapter ${activeChapter} on "${effectiveTopic}" with application to ${resolvedCaseStudy}, submitted to the Department of ${course || 'Computer Science'} at ${effectiveInstitution}. Follow canonical NUC benchmark guidelines, rigorous APA 7th citations, and deep computational analysis without raw Markdown syntax or raw LaTeX.`,
+          prompt: `Synthesize comprehensive academic research text for Chapter ${activeChapter} on "${effectiveTopic}" with application to ${resolvedCaseStudy}, submitted to the Department of ${course || 'Computer Science'}${faculty.trim() ? `, ${faculty.trim()}` : ''} at ${effectiveInstitution}. Research Methodology Focus: ${researchType === 'hardware' ? 'Hardware / Embedded / IoT Prototype Design and Testing' : researchType === 'empirical' ? 'Empirical Survey, Questionnaire, and Statistical Analysis' : 'Software Engineering, SDLC, and System Implementation'}. Follow canonical NUC benchmark guidelines, rigorous APA 7th citations, and deep computational analysis without raw Markdown syntax or raw LaTeX.`,
         }),
       });
       const data = await res.json();
@@ -312,6 +316,32 @@ export default function ThesisToolPage() {
               label="Course / Department"
             />
 
+            {/* Faculty & Research Methodology */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-slate-700">Faculty / School</label>
+                <input
+                  type="text"
+                  value={faculty}
+                  onChange={e => setFaculty(e.target.value)}
+                  placeholder="e.g. Faculty of Science"
+                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2.5 text-xs text-slate-800 outline-none shadow-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-slate-700">Research Type</label>
+                <select
+                  value={researchType}
+                  onChange={e => setResearchType(e.target.value as any)}
+                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2 text-xs text-slate-800 outline-none shadow-xs"
+                >
+                  <option value="software">Software / System</option>
+                  <option value="hardware">Hardware / IoT</option>
+                  <option value="empirical">Survey / Empirical</option>
+                </select>
+              </div>
+            </div>
+
             {/* School Formatting Preset */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-slate-700">University Formatting Preset</label>
@@ -368,6 +398,18 @@ export default function ThesisToolPage() {
                   className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs font-mono text-slate-800 outline-none transition-all shadow-xs"
                 />
               </div>
+            </div>
+
+            {/* Academic Session */}
+            <div className="space-y-1">
+              <label className="block text-xs font-bold text-slate-700">Academic Session</label>
+              <input
+                type="text"
+                value={session}
+                onChange={e => setSession(e.target.value)}
+                placeholder="e.g. 2025/2026"
+                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2.5 text-xs font-mono text-slate-800 outline-none shadow-xs"
+              />
             </div>
 
             {/* Architectural Diagrams & Screenshot Placement Guides Toggle */}
