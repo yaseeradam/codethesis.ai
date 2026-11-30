@@ -664,6 +664,7 @@ Follow the canonical engineering structure:
 3.10 System Flowcharts and Algorithm Logic (Step-by-step algorithmic logic and decision trees for core transactions)
 
 ${formattingRules}
+Do NOT output placeholder instructions like "[Insert Diagram Here]", "[Paste Screenshot Here]", or notes telling the student what diagram or screenshot to draw.
 Provide complete text and formatted database tables.`;
   } else if (chapterNumber === 4) {
     return `Write an exhaustive, publishable CHAPTER FOUR (SYSTEM IMPLEMENTATION AND EVALUATION) for the dissertation titled:

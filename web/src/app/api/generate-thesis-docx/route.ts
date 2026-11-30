@@ -1263,10 +1263,10 @@ Do NOT use raw markdown symbols (no **, ##). Write 3 clear, distinct scholarly p
       if (chNum === 3) {
         try {
           const archPng = await renderSvgToPngBuffer(getArchitectureSvg(topic, course));
-          const contextPng = await renderSvgToPngBuffer(getContextDiagramSvg(topic));
-          const useCasePng = await renderSvgToPngBuffer(getUseCaseSvg(topic));
-          const erdPng = await renderSvgToPngBuffer(getErdSvg(topic));
-          const flowchartPng = await renderSvgToPngBuffer(getFlowchartSvg(topic));
+          const contextPng = await renderSvgToPngBuffer(getContextDiagramSvg(topic, course));
+          const useCasePng = await renderSvgToPngBuffer(getUseCaseSvg(topic, course));
+          const erdPng = await renderSvgToPngBuffer(getErdSvg(topic, course));
+          const flowchartPng = await renderSvgToPngBuffer(getFlowchartSvg(topic, course));
 
           docChildren.push(
             ...createFigureParagraph(archPng, `Figure 3.1: High-Level Three-Tier Architecture of the Proposed System`),
@@ -1280,58 +1280,15 @@ Do NOT use raw markdown symbols (no **, ##). Write 3 clear, distinct scholarly p
         }
       } else if (chNum === 4) {
         try {
-          const loginPng = await renderSvgToPngBuffer(getLoginScreenshotSvg(topic));
-          const dashPng = await renderSvgToPngBuffer(getDashboardScreenshotSvg(topic));
-          const auditPng = await renderSvgToPngBuffer(getAdminAuditScreenshotSvg(topic));
-          const testPng = await renderSvgToPngBuffer(getTestingResultsSvg(topic));
+          const loginPng = await renderSvgToPngBuffer(getLoginScreenshotSvg(topic, course));
+          const dashPng = await renderSvgToPngBuffer(getDashboardScreenshotSvg(topic, course));
+          const auditPng = await renderSvgToPngBuffer(getAdminAuditScreenshotSvg(topic, course));
+          const testPng = await renderSvgToPngBuffer(getTestingResultsSvg(topic, course));
 
           docChildren.push(
-            createScreenshotPlaceholderCallout(
-              "Figure 4.1",
-              "System User Authentication & Access Control Interface",
-              "Before your final departmental defense, capture a high-resolution screenshot of your prototype's Login Screen and paste it here in place of or directly above this vector preview:",
-              [
-                "Ensure username/email and password masked input fields are visible.",
-                "Ensure user role selector, authentication submit button, and security status indicator are active.",
-                "Capture at 1920x1080 or minimum 300 DPI to avoid blurriness in printed binding.",
-              ]
-            ),
             ...createFigureParagraph(loginPng, `Figure 4.1: Secure Role-Based Authentication Interface`, "Developed Software Prototype (2026)"),
-
-            createScreenshotPlaceholderCallout(
-              "Figure 4.2",
-              "Primary Operational Action & Central Telemetry Dashboard",
-              "Insert a screenshot of your deployed system's main administrative dashboard or officer command workspace showing active records and telemetry:",
-              [
-                "Top navigation bar with authenticated officer/operator profile and active database status.",
-                "Key performance indicator (KPI) metric cards (e.g. Total Transactions, Active Devices, Security Health).",
-                "Primary operational data table with action triggers (Verify, Modify, Approve, Filter).",
-              ]
-            ),
             ...createFigureParagraph(dashPng, `Figure 4.2: Administrator Central Operational Telemetry & Monitoring Dashboard`, "Developed Software Prototype (2026)"),
-
-            createScreenshotPlaceholderCallout(
-              "Figure 4.3",
-              "Administrator Telemetry & Event Audit Trail Interface",
-              "Capture and paste a screenshot of your prototype's security audit log console demonstrating compliance, event persistence, and tamper-resistance:",
-              [
-                "Chronological event ledger showing timestamps, operator IDs, event classifications, and station ports.",
-                "Security verdict indicators (green for authorized access, red for denied attempts or alarms).",
-                "Audit export action controls (e.g. Export CSV / PDF) confirming institutional accountability.",
-              ]
-            ),
             ...createFigureParagraph(auditPng, `Figure 4.3: Real-Time Event Audit Trail & Telemetry Inspection Interface`, "Developed Software Prototype (2026)"),
-
-            createScreenshotPlaceholderCallout(
-              "Figure 4.4",
-              "Automated Test Execution Suite & Quality Assurance Pass Matrix",
-              "In this verification section, capture an actual screenshot of your IDE, terminal, or test runner (PyTest, Jest, JUnit, Postman, or hardware test bench) confirming test execution:",
-              [
-                "Terminal prompt executing automated test runner (e.g. 'pytest tests/ -v' or 'npm test').",
-                "Complete breakdown of unit and integration test assertions with 100% pass verification.",
-                "Response execution benchmarks and latency confirmation (<150ms per test).",
-              ]
-            ),
             ...createFigureParagraph(testPng, `Figure 4.4: Automated Test Execution Suite & Quality Assurance Pass Matrix`, "Empirical Test Bench Runner (2026)")
           );
         } catch (diagErr) {
