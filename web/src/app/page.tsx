@@ -37,10 +37,10 @@ const ACADEMIC_TOOLS = [
   {
     id: 'software-builder',
     name: 'Software Builder',
-    description: 'Builds turnkey Python/SQLite apps with zero pip errors. Includes complete code ZIP downloads.',
+    description: 'Builds unique multi-page Python, Node, or PHP + SQLite apps with automated code verification and 1-click ZIP downloads.',
     href: '/tool/software-builder',
     icon: Code2,
-    badge: 'Zero-Pip',
+    badge: 'Multi-Page AI',
     color: 'from-emerald-500 to-teal-600',
   },
   {
@@ -184,17 +184,24 @@ export default function HomePage() {
 
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">
                 <Link
+                  href="/tool/thesis"
+                  className="w-full sm:w-auto h-12 px-6 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm rounded-xl shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Preview Chapter 1 Free</span>
+                </Link>
+                <Link
                   href="/auth/register"
                   className="w-full sm:w-auto h-12 px-6 bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm rounded-xl shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
                 >
-                  <span>Start Your Project (15 Free Credits)</span>
+                  <span>Get 15 Free Credits</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <a
                   href="#tools"
                   className="w-full sm:w-auto h-12 px-5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium text-sm rounded-xl shadow-xs flex items-center justify-center gap-2 transition-colors"
                 >
-                  <span>Explore 9 Academic Tools</span>
+                  <span>Explore Tools</span>
                 </a>
               </div>
 
