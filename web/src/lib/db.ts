@@ -680,10 +680,13 @@ export async function getAllUsers(): Promise<User[]> {
 // ─────────────────────────────────────────────────────────────
 export async function deductUserCredits(
   userId: string,
-  toolType: keyof AdminSettings['toolCreditCosts']
+  toolType: keyof AdminSettings['toolCreditCosts'],
+  customCost?: number
 ): Promise<{ success: boolean; remainingCredits: number; message: string }> {
   const settings = await getAdminSettings();
-  const cost = settings.toolCreditCosts?.[toolType] ?? 1;
+  const cost = typeof customCost === 'number' && customCost > 0
+    ? customCost
+    : (settings.toolCreditCosts?.[toolType] ?? 1);
   let newBalance = 0;
 
   if (isNeonConfigured()) {

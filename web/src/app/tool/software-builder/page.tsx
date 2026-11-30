@@ -211,6 +211,7 @@ export default function SoftwareBuilderPage() {
   const [applicationName, setApplicationName] = useState('');
   const [applicationDescription, setApplicationDescription] = useState('');
   const [selectedTechStack, setSelectedTechStack] = useState<'Python' | 'PHP' | 'JavaScript' | string>('Python');
+  const [pageTier, setPageTier] = useState<'standard' | 'complete' | 'enterprise'>('standard');
   const [selectedDatabase, setSelectedDatabase] = useState<'MySQL' | 'PostgreSQL' | 'SQLite' | 'None'>('SQLite');
   const [moreTechModal, setMoreTechModal] = useState(false);
   const [customStackInput, setCustomStackInput] = useState('');
@@ -378,6 +379,7 @@ export default function SoftwareBuilderPage() {
           description: applicationDescription.trim(),
           techStack: effectiveTechStack,
           course: course || 'Computer Science',
+          pageTier,
           features,
           architectureAnswers,
           spec: analyzedSpec,
@@ -390,6 +392,11 @@ export default function SoftwareBuilderPage() {
       clearTimeout(timer4);
 
       const data = await res.json();
+      if (res.status === 401 || res.status === 402) {
+        setIsBuilding(false);
+        setSuccessBanner(data.error || 'Please sign in or top up credits to synthesize your custom software.');
+        return;
+      }
       if (!data.success || !data.files) {
         throw new Error(data.error || 'Software synthesis service returned incomplete package.');
       }
@@ -481,15 +488,28 @@ export default function SoftwareBuilderPage() {
         window.dispatchEvent(new CustomEvent('credits-updated', { detail: { credits: data.remainingCredits } }));
       }
 
-      setGeneratedFiles((prev) => ({
-        ...prev,
-        [selectedFile]: data.modifiedCode,
-      }));
-
-      setModificationExplanation(data.explanation || 'Code successfully modified.');
-      setAiPrompt('');
-      setSuccessBanner(`Applied changes to ${selectedFile}: "${data.explanation || 'Success'}"`);
-      setTimeout(() => setSuccessBanner(null), 5000);
+      if (data.updatedFiles && typeof data.updatedFiles === 'object') {
+        setGeneratedFiles((prev) => ({
+          ...prev,
+          ...data.updatedFiles,
+        }));
+        if (data.primaryFile) {
+          setSelectedFile(data.primaryFile);
+        }
+        const changedList = Object.keys(data.updatedFiles).join(', ');
+        setModificationExplanation(data.explanation || `Updated: ${changedList}`);
+        setAiPrompt('');
+        setSuccessBanner(`AI placed changes in: ${changedList}`);
+      } else {
+        setGeneratedFiles((prev) => ({
+          ...prev,
+          [selectedFile]: data.modifiedCode,
+        }));
+        setModificationExplanation(data.explanation || 'Code successfully modified.');
+        setAiPrompt('');
+        setSuccessBanner(`Applied changes to ${selectedFile}: "${data.explanation || 'Success'}"`);
+      }
+      setTimeout(() => setSuccessBanner(null), 6000);
     } catch (err: any) {
       console.error('Modify code error:', err);
       setSuccessBanner(`Modification error: ${err.message}`);
@@ -805,6 +825,37 @@ export default function SoftwareBuilderPage() {
             )}
           </div>
 
+            {/* Software Scale & Page Tier Selector */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Software Scale &amp; Pages</span>
+                <span className="text-[10px] font-bold text-indigo-600">
+                  {pageTier === 'standard' ? '2 Credits' : pageTier === 'complete' ? '4 Credits' : '6 Credits'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'standard', title: 'Standard', sub: '4 Pages • 2 Cr' },
+                  { id: 'complete', title: 'Complete', sub: '7 Pages • 4 Cr' },
+                  { id: 'enterprise', title: 'Enterprise', sub: '10 Pages • 6 Cr' },
+                ].map((tier) => (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    onClick={() => setPageTier(tier.id as any)}
+                    className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                      pageTier === tier.id
+                        ? 'bg-indigo-50 border-indigo-500 text-indigo-950 ring-2 ring-indigo-500/20'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-[11px] font-extrabold">{tier.title}</div>
+                    <div className="text-[9.5px] text-slate-500 font-semibold">{tier.sub}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
           {/* Sticky Sidebar Footer: Generate Button */}
           <div className="p-4 sm:p-5 bg-white border-t border-slate-150 flex-shrink-0 shadow-[0_-4px_16px_rgba(0,0,0,0.03)]">
             <button
@@ -1108,10 +1159,51 @@ export default function SoftwareBuilderPage() {
                 </button>
               </div>
 
+              {/* Smart Multi-File AI Change Bar (Visible in both Preview & Code tabs) */}
+              <div className="bg-[#0D1533] border border-slate-800 rounded-2xl p-3 space-y-2">
+                <div className="flex flex-col md:flex-row items-center gap-2">
+                  <div className="flex-1 w-full flex items-center gap-2 bg-[#070E24] border border-slate-700/80 rounded-xl px-3 py-2 focus-within:border-cyan-500 transition-colors">
+                    <Sparkles className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                    <input
+                      type="text"
+                      value={aiPrompt}
+                      onChange={(e) => setAiPrompt(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleModifyCode()}
+                      placeholder="Ask AI to add a new page, feature, or fix — AI places it in the right files automatically (1 Credit)..."
+                      className="w-full bg-transparent text-xs text-white placeholder-slate-400 outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleModifyCode()}
+                    disabled={!aiPrompt.trim() || isModifying}
+                    className="w-full md:w-auto px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50 transition-all flex-shrink-0 cursor-pointer"
+                  >
+                    {isModifying ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Placing Changes...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 className="w-3.5 h-3.5" />
+                        <span>Apply AI Change (1 Cr)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                {modificationExplanation && (
+                  <div className="text-[11px] text-emerald-300 bg-emerald-950/50 border border-emerald-800/50 rounded-lg px-3 py-1.5">
+                    {modificationExplanation}
+                  </div>
+                )}
+              </div>
+
               {/* VIEW 1: LIVE INTERACTIVE PREVIEW */}
               {activeTab === 'preview' && (
                 <LiveAppSandbox
                   htmlCode={generatedFiles['public/index.html'] || ''}
+                  allFiles={generatedFiles}
                   topic={applicationName}
                   techStack={effectiveTechStack}
                   onRunAutomatedTests={() => setShowTestingSimulator(true)}

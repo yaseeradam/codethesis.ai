@@ -1,6 +1,7 @@
 // web/src/lib/codeVerifier.ts
 // Automated Code Verification Engine for CodeThesis Software Builder
-// Verifies JS/HTML (V8 vm.Script), Python (py_compile), SQLite (:memory:), and rejects junk/TODOs
+// Verifies multi-page HTML/JS (V8 vm.Script), Python (py_compile), SQLite (:memory:),
+// Frontend-Backend API contract alignment, and rejects junk/TODOs.
 
 import vm from 'vm';
 import fs from 'fs';
@@ -47,7 +48,7 @@ function detectJunk(content: string): string | null {
 async function findPythonBin(): Promise<string | null> {
   for (const bin of ['python3', 'python']) {
     try {
-      await execFileAsync(bin, ['--version'], { timeout: 3000 });
+      await execFileAsync(/*turbopackIgnore: true*/ bin, ['--version'], { timeout: 3000 });
       return bin;
     } catch {
       // try next
@@ -56,9 +57,8 @@ async function findPythonBin(): Promise<string | null> {
   return null;
 }
 
-export function verifyHtmlAndInlineJs(html: string): VerificationCheck {
-  const file = 'public/index.html';
-  if (!html || html.trim().length < 1000) {
+export function verifyHtmlAndInlineJs(html: string, file = 'public/index.html'): VerificationCheck {
+  if (!html || html.trim().length < 600) {
     return { file, check: 'HTML/JS Structure & V8 Syntax', passed: false, error: 'HTML output is too short or empty' };
   }
   if (!/<html[\s>]/i.test(html) || !/<\/html>/i.test(html)) {
@@ -69,7 +69,6 @@ export function verifyHtmlAndInlineJs(html: string): VerificationCheck {
     return { file, check: 'HTML/JS Structure & V8 Syntax', passed: false, error: junk };
   }
 
-  // Extract inline <script> blocks (without src= attribute) and parse with V8 vm.Script
   const scriptRegex = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
   let match: RegExpExecArray | null;
   let scriptCount = 0;
@@ -78,7 +77,7 @@ export function verifyHtmlAndInlineJs(html: string): VerificationCheck {
     if (!js) continue;
     scriptCount++;
     try {
-      new vm.Script(js, { filename: 'inline_app.js' });
+      new vm.Script(js, { filename: `${file}#script${scriptCount}` });
     } catch (err: any) {
       return {
         file,
@@ -89,11 +88,23 @@ export function verifyHtmlAndInlineJs(html: string): VerificationCheck {
     }
   }
 
-  if (scriptCount === 0) {
-    return { file, check: 'HTML/JS Structure & V8 Syntax', passed: false, error: 'No interactive inline <script> logic found' };
-  }
-
   return { file, check: 'HTML/JS Structure & V8 Syntax', passed: true };
+}
+
+export function verifyClientJs(code: string, file = 'public/js/app.js'): VerificationCheck {
+  if (!code || code.trim().length < 50) {
+    return { file, check: 'Client JS V8 Syntax', passed: false, error: 'Client JS file is empty' };
+  }
+  const junk = detectJunk(code);
+  if (junk) {
+    return { file, check: 'Client JS V8 Syntax', passed: false, error: junk };
+  }
+  try {
+    new vm.Script(code, { filename: file });
+  } catch (err: any) {
+    return { file, check: 'Client JS V8 Syntax', passed: false, error: `JS syntax error: ${err.message}` };
+  }
+  return { file, check: 'Client JS V8 Syntax', passed: true };
 }
 
 export function verifyNodeJs(code: string, file = 'server.js'): VerificationCheck {
@@ -123,7 +134,7 @@ export async function verifyPython(code: string, file = 'server.py'): Promise<Ve
   if (junk) {
     return { file, check: 'Python Syntax & Server Check', passed: false, error: junk };
   }
-  if (!/\/api\//.test(code) && file === 'server.py') {
+  if (!/\/api\//.test(code) && (file === 'server.py' || file === 'main.py')) {
     return { file, check: 'Python Syntax & Server Check', passed: false, error: 'Missing /api/ endpoint handlers' };
   }
 
@@ -132,7 +143,7 @@ export async function verifyPython(code: string, file = 'server.py'): Promise<Ve
     const tmpFile = path.join(os.tmpdir(), `ct_verify_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
     try {
       fs.writeFileSync(tmpFile, code, 'utf8');
-      await execFileAsync(pyBin, ['-m', 'py_compile', tmpFile], { timeout: 6000 });
+      await execFileAsync(/*turbopackIgnore: true*/ pyBin, ['-m', 'py_compile', tmpFile], { timeout: 6000 });
     } catch (err: any) {
       return {
         file,
@@ -143,10 +154,6 @@ export async function verifyPython(code: string, file = 'server.py'): Promise<Ve
     } finally {
       try {
         if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-        const pycache = path.join(os.tmpdir(), '__pycache__');
-        if (fs.existsSync(pycache)) {
-          // leave __pycache__ alone or ignore
-        }
       } catch {
         // ignore cleanup
       }
@@ -177,7 +184,7 @@ print('OK')
     try {
       fs.writeFileSync(tmpSql, pyScript, 'utf8');
       await new Promise<void>((resolve, reject) => {
-        const child = execFile(pyBin, [tmpSql], { timeout: 6000 }, (err) => {
+        const child = execFile(/*turbopackIgnore: true*/ pyBin, [tmpSql], { timeout: 6000 }, (err) => {
           if (err) reject(err);
           else resolve();
         });
@@ -203,24 +210,64 @@ print('OK')
   return { file, check: 'SQLite :memory: Execution', passed: true };
 }
 
+export function verifyApiContract(files: Record<string, string>): VerificationCheck {
+  const backendFile = files['server.py'] ? 'server.py' : files['main.py'] ? 'main.py' : files['server.js'] ? 'server.js' : null;
+  if (!backendFile) {
+    return { file: 'API Contract', check: 'Frontend-Backend Route Alignment', passed: true };
+  }
+  const backendCode = files[backendFile];
+  const frontendSources = Object.entries(files)
+    .filter(([name]) => name.endsWith('.html') || (name.startsWith('public/') && name.endsWith('.js')))
+    .map(([, content]) => content)
+    .join('\n');
+
+  const calledPaths = new Set<string>();
+  const fetchRx = /fetch\(\s*['"`](\/api\/[a-zA-Z0-9_/-]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = fetchRx.exec(frontendSources)) !== null) {
+    const baseSegment = m[1].split('?')[0].split('/').slice(0, 3).join('/'); // e.g. /api/records or /api/auth
+    calledPaths.add(baseSegment);
+  }
+
+  const missing: string[] = [];
+  for (const apiPath of calledPaths) {
+    if (!backendCode.includes(apiPath)) {
+      missing.push(apiPath);
+    }
+  }
+
+  if (missing.length > 0) {
+    return {
+      file: backendFile,
+      check: 'Frontend-Backend Route Alignment',
+      passed: false,
+      error: `Frontend calls ${missing.join(', ')} which is missing from ${backendFile}`,
+    };
+  }
+
+  return { file: backendFile, check: 'Frontend-Backend Route Alignment', passed: true };
+}
+
 export async function verifyProjectFiles(files: Record<string, string>): Promise<VerificationReport> {
   const checks: VerificationCheck[] = [];
 
-  if (files['public/index.html']) {
-    checks.push(verifyHtmlAndInlineJs(files['public/index.html']));
+  for (const [filePath, content] of Object.entries(files)) {
+    if (filePath.endsWith('.html')) {
+      checks.push(verifyHtmlAndInlineJs(content, filePath));
+    } else if (filePath.startsWith('public/') && filePath.endsWith('.js')) {
+      checks.push(verifyClientJs(content, filePath));
+    } else if (filePath === 'server.js') {
+      checks.push(verifyNodeJs(content, filePath));
+    } else if (filePath === 'server.py' || filePath === 'main.py') {
+      checks.push(await verifyPython(content, filePath));
+    }
   }
-  if (files['server.js']) {
-    checks.push(verifyNodeJs(files['server.js'], 'server.js'));
-  }
-  if (files['server.py']) {
-    checks.push(await verifyPython(files['server.py'], 'server.py'));
-  }
-  if (files['main.py']) {
-    checks.push(await verifyPython(files['main.py'], 'main.py'));
-  }
+
   if (files['database/schema.sql'] || files['database/seed_data.sql']) {
     checks.push(await verifySqlBundle(files['database/schema.sql'] || '', files['database/seed_data.sql'] || ''));
   }
+
+  checks.push(verifyApiContract(files));
 
   const failedFiles = Array.from(new Set(checks.filter((c) => !c.passed).map((c) => c.file)));
   const passedCount = checks.filter((c) => c.passed).length;
