@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUserByEmail, createUser, User } from '@/lib/db';
+import { getUserByEmail, createUser, logCreditEntry, createNotification, User } from '@/lib/db';
 import { createSessionToken, COOKIE_NAME } from '@/lib/auth';
+import { sendWelcomeEmail } from '@/lib/email';
 import crypto from 'crypto';
 
 export async function POST(req: NextRequest) {
@@ -34,6 +35,28 @@ export async function POST(req: NextRequest) {
           matricNumber: '',
           institution: '',
         });
+
+        await logCreditEntry({
+          userId: user.id,
+          amount: user.credits,
+          type: 'signup_bonus',
+          balanceAfter: user.credits,
+          description: `Welcome bonus: ${user.credits} free academic credits granted on Google signup`,
+        }).catch(() => {});
+
+        await createNotification({
+          userId: user.id,
+          title: 'Welcome to CodeThesis AI',
+          message: `${user.credits} complimentary research credits have been deposited to your account.`,
+          type: 'credit',
+          link: '/dashboard',
+        }).catch(() => {});
+
+        sendWelcomeEmail({
+          to: user.email,
+          fullName: user.fullName,
+          starterCredits: user.credits,
+        }).catch((err) => console.warn('[Resend] Firebase welcome email dispatch caught:', err));
       } catch (err: any) {
         // In case of race condition
         user = await getUserByEmail(normalizedEmail);
