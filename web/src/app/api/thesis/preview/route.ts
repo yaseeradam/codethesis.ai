@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateAcademicAI } from '@/lib/ai';
+import { isSystemDesignThesis } from '@/lib/thesisHelpers';
 
 // Simple in-memory rate limit: max 3 free previews per IP per 24 hours
 const previewRateLimit = new Map<string, { count: number; resetAt: number }>();
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const topic = String(body.topic || '').trim();
-    const course = String(body.course || 'Computer Science').trim();
+    const course = String(body.course || 'Academic Studies').trim();
     const institution = String(body.institution || 'Nigerian University').trim();
 
     if (!topic || topic.length < 8) {
@@ -46,15 +47,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const toc = [
-      'Title Page & Certification',
-      'Abstract & Table of Contents',
-      'CHAPTER ONE: INTRODUCTION (1.1 Background, 1.2 Statement of Problem, 1.3 Aim & Objectives, 1.4 Scope)',
-      'CHAPTER TWO: LITERATURE REVIEW (2.1 Conceptual Framework, 2.2 Theoretical Review, 2.3 Empirical Studies)',
-      'CHAPTER THREE: SYSTEM ANALYSIS & DESIGN (3.1 Methodology, 3.2 Architecture, 3.3 Database Schema & UML)',
-      'CHAPTER FOUR: IMPLEMENTATION & TESTING (4.1 Development Environment, 4.2 System Modules, 4.3 Test Results)',
-      'CHAPTER FIVE: SUMMARY, CONCLUSION & RECOMMENDATIONS + APA 7th References + Appendices (Python & SQL)',
-    ];
+    const isSystem = isSystemDesignThesis(course, topic);
+
+    const toc = isSystem
+      ? [
+          'Title Page & Certification',
+          'Abstract & Table of Contents',
+          'CHAPTER ONE: INTRODUCTION (1.1 Background, 1.2 Statement of Problem, 1.3 Aim & Objectives, 1.4 Scope)',
+          'CHAPTER TWO: LITERATURE REVIEW (2.1 Conceptual Review, 2.2 Theoretical Framework, 2.3 Related Works)',
+          'CHAPTER THREE: SYSTEM ANALYSIS & DESIGN (3.1 Methodology, 3.2 Architecture, 3.3 Database & Diagrams)',
+          'CHAPTER FOUR: IMPLEMENTATION & TESTING (4.1 Environment, 4.2 Modules, 4.3 Test Results)',
+          'CHAPTER FIVE: SUMMARY, CONCLUSION & RECOMMENDATIONS + APA 7th References + Appendices',
+        ]
+      : [
+          'Title Page, Declaration, Certification & Dedication',
+          'Abstract & Table of Contents',
+          'CHAPTER ONE: INTRODUCTION (1.1 Background, 1.2 Problem Statement, 1.3 Objectives, 1.4 Research Questions, 1.5 Hypotheses)',
+          'CHAPTER TWO: LITERATURE REVIEW (2.1 Conceptual Review, 2.2 Theoretical Framework, 2.3 Empirical Studies, 2.4 Research Gap)',
+          'CHAPTER THREE: RESEARCH METHODOLOGY (3.1 Research Design, 3.2 Population, 3.3 Sample Size & Technique, 3.4 Data Instrument & Analysis)',
+          'CHAPTER FOUR: DATA PRESENTATION, ANALYSIS & DISCUSSION OF FINDINGS (4.1 Demographics, 4.2 Research Questions, 4.3 Test of Hypotheses)',
+          'CHAPTER FIVE: SUMMARY, CONCLUSION & RECOMMENDATIONS + APA 7th References + Research Questionnaire Appendix',
+        ];
 
     const prompt = `Write a concise, authentic Chapter One preview (~400 words) for a Nigerian university undergraduate thesis.
 Topic: "${topic}"

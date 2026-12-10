@@ -25,7 +25,7 @@ export function getGroqPoolKeys(): string[] {
 }
 
 import { convertLatexFormula, sanitizeAcademicTextMath } from './mathConverter';
-import { extractDomainFromTopic, stripTrailingReferences } from './thesisHelpers';
+import { extractDomainFromTopic, stripTrailingReferences, isSystemDesignThesis } from './thesisHelpers';
 
 export interface AIResponse {
   content: string;
@@ -567,14 +567,16 @@ export interface ThesisChapterPromptParams {
   institution: string;
   chapterNumber: number;
   caseStudy?: string;
+  researchType?: string;
   additionalContext?: string;
 }
 
 export function buildChapterUserPrompt(params: ThesisChapterPromptParams): string {
-  const { topic, course, institution, chapterNumber, caseStudy } = params;
+  const { topic, course, institution, chapterNumber, caseStudy, researchType } = params;
   const effectiveCaseStudy = (caseStudy && caseStudy.trim())
     ? caseStudy.trim()
     : extractDomainFromTopic(topic);
+  const isSystemProject = isSystemDesignThesis(course, topic, researchType);
 
   const contextHeader = `
 ACADEMIC CONTEXT & DOMAIN BOUNDARIES:
@@ -598,6 +600,106 @@ CRITICAL FORMATTING & EXTENSIVE LENGTH REQUIREMENTS:
    - Dynamic Uniqueness Seed: Formulate a fresh, innovative technical approach with specific hardware/software protocols, detailed domain-specific data structures, and tailored empirical metrics so that this project is truly one-of-a-kind.
 7. SECTION INTRODUCTIONS ARE STANDARD BODY PARAGRAPHS: All introductory sections (such as 1.1, 2.1, 3.1, 4.1, 5.1) must contain ONLY standard, regular narrative paragraphs. Do NOT insert any sub-headings (e.g. no 3.1.1, no bold title headers like "Design Philosophy and Objectives") or bullet lists under 3.1; all text under 3.1 must be regular flowing academic prose like the rest of the text.
 `;
+
+  if (!isSystemProject) {
+    // ========================================================================
+    // GENERAL UNIVERSITY & POLYTECHNIC EMPIRICAL / ACADEMIC RESEARCH FORMAT
+    // (Business, Economics, Accounting, Mass Comm, Nursing, Health, Sciences,
+    //  Education, Political Science, Sociology, Agriculture, Law, Arts, etc.)
+    // ========================================================================
+    const generalRules = `
+CRITICAL FORMATTING & DISCIPLINE AUTHENTICITY REQUIREMENTS:
+1. NO RAW MARKDOWN SYMBOLS: Do NOT use asterisks (**) or hashes (##) or bullet asterisks (*). Write numbered section titles clearly in plain Title Case on their own line (e.g. "1.1 Background to the Study").
+2. EXHAUSTIVE ACADEMIC LENGTH: Write at least 3 to 5 dense, multi-paragraph scholarly analyses per subsection (~3,500 to 4,500 words total) with formal APA 7th citations.
+3. STRICT DISCIPLINE FIT FOR "${course.toUpperCase()}": This is a ${course} dissertation—NOT a Computer Science software project! Do NOT mention software development lifecycles (SDLC), SQLite databases, Python code, 3-tier system architecture, or UI screens unless explicitly part of "${topic}". Use authentic theories, terminology, variables, and scholarly methods belonging to ${course}.
+4. NO RAW LATEX MATH MARKUP: Never use $$, $, \\frac, or \\sum. Write formulas in clean plain academic notation.
+5. NO TRAILING REFERENCES AT END OF CHAPTERS 1–4: References belong only after Chapter Five.
+6. SECTION INTRODUCTIONS (1.1, 2.1, 3.1, 4.1, 5.1) must be flowing narrative paragraphs with no sub-headings under them.`;
+
+    if (chapterNumber === 1) {
+      return `Write an exhaustive, publishable CHAPTER ONE (INTRODUCTION) for a ${course} dissertation titled:
+"${topic}"
+Department: ${course}
+${contextHeader}
+
+Follow the standard Nigerian university (NUC) research structure:
+1.1 Background to the Study (Global, African, and Nigerian context of the research problem, key variables, and scholarly relevance in ${course})
+1.2 Statement of the Problem (Concrete empirical gap, practical challenges, and unresolved issues observed in ${effectiveCaseStudy})
+1.3 Aim and Objectives of the Study (Main aim + 4 to 5 numbered specific research objectives)
+1.4 Research Questions (4 to 5 clear research questions directly aligned with the specific objectives)
+1.5 Research Hypotheses (3 to 4 testable Null Hypotheses: H01, H02, H03 stated formally)
+1.6 Significance of the Study (Practical, policy, institutional, and academic value to stakeholders in ${course} and ${effectiveCaseStudy})
+1.7 Scope of the Study (Content, geographical, institutional, and time boundaries focused on ${effectiveCaseStudy})
+1.8 Limitations of the Study (Realistic methodological and fieldwork constraints and how they were mitigated)
+1.9 Operational Definition of Terms (Clear contextual definitions of key concepts and variables used in the study)
+
+${generalRules}`;
+    } else if (chapterNumber === 2) {
+      return `Write an exhaustive, publishable CHAPTER TWO (LITERATURE REVIEW) for a ${course} dissertation titled:
+"${topic}"
+Department: ${course}
+${contextHeader}
+
+Follow the canonical academic structure:
+2.1 Introduction (Scope and organization of the literature review)
+2.2 Conceptual Review (Deep multi-subsection review of all core concepts, dimensions, and variables in "${topic}")
+2.3 Theoretical Framework (2 to 3 established academic theories directly from ${course}—explaining proponents, year, core tenets, critiques, and exact application to this study)
+2.4 Empirical Review (Critical review of at least 6 recent Nigerian and international empirical studies with author names, years, study locations, sample sizes, methodologies, and findings)
+2.5 Summary of Literature Review and Research Gap (Synthesis of reviewed works and the exact empirical/contextual gap this study fills)
+
+${generalRules}`;
+    } else if (chapterNumber === 3) {
+      return `Write an exhaustive, publishable CHAPTER THREE (RESEARCH METHODOLOGY) for a ${course} dissertation titled:
+"${topic}"
+Department: ${course}
+${contextHeader}
+
+Follow the canonical Nigerian university Research Methodology structure:
+3.1 Introduction (2 to 3 narrative paragraphs introducing the methodological framework)
+3.2 Research Design (Justification of the research design suited to "${topic}" in ${course}, e.g., Descriptive Survey, Ex-Post Facto, Experimental, Case Study, or Content Analysis)
+3.3 Area of the Study (Detailed profile and justification of ${effectiveCaseStudy})
+3.4 Population of the Study (Clearly defined target population and accessible population figures)
+3.5 Sample Size and Sampling Technique (Step-by-step sample size determination e.g. Taro Yamane n = N / [1 + N(e)^2] and justification of probability/non-probability sampling technique)
+3.6 Instrument for Data Collection (Detailed description of primary/secondary data instruments, questionnaire sections, and scaling)
+3.7 Validity and Reliability of the Instrument (Face/content validation and Cronbach's Alpha reliability coefficient justification)
+3.8 Method of Data Collection (Administration, fieldwork procedure, and data retrieval protocols)
+3.9 Method of Data Analysis (Descriptive statistics: frequencies, percentages, mean/standard deviation; and inferential statistics: Regression / Chi-Square / Pearson Correlation / ANOVA model specification and decision rule)
+3.10 Ethical Considerations (Informed consent, confidentiality, anonymity, and academic integrity)
+
+${generalRules}`;
+    } else if (chapterNumber === 4) {
+      return `Write an exhaustive, publishable CHAPTER FOUR (DATA PRESENTATION, ANALYSIS AND DISCUSSION OF FINDINGS) for a ${course} dissertation titled:
+"${topic}"
+Department: ${course}
+${contextHeader}
+
+Follow the canonical empirical data analysis structure:
+4.1 Introduction (Overview of data presentation and analytical procedures)
+4.2 Response Rate / Overview of Data Collected (Formatted markdown table showing copies administered, returned, and valid return rate percentage)
+4.3 Demographic / Socio-Economic Characteristics of Respondents (Formatted markdown tables + scholarly interpretation of gender, age, qualification, and experience)
+4.4 Analysis of Research Questions (Detailed item-by-item formatted markdown tables showing Frequencies, Mean, Standard Deviation, and Remarks for each research question, followed by thorough interpretation)
+4.5 Test of Hypotheses (Formal statistical testing of H01, H02, and H03 with formatted summary tables showing test statistics, degrees of freedom, p-values at 0.05 significance level, and clear Reject/Fail-to-Reject decisions)
+4.6 Discussion of Findings (In-depth scholarly discussion linking each major finding back to the objectives and comparing agreement/divergence with empirical studies reviewed in Chapter Two)
+
+${generalRules}
+Provide complete scholarly prose and clean formatted statistical tables.`;
+    } else {
+      return `Write an exhaustive, publishable CHAPTER FIVE (SUMMARY, CONCLUSION AND RECOMMENDATIONS) for a ${course} dissertation titled:
+"${topic}"
+Department: ${course}
+${contextHeader}
+
+Follow the canonical concluding structure:
+5.1 Introduction (Overview of the final chapter)
+5.2 Summary of Major Findings (Clear synthesis of empirical findings aligned with each research objective and tested hypothesis)
+5.3 Conclusion (Authoritative conclusions drawn strictly from the empirical evidence)
+5.4 Recommendations (5+ specific, actionable policy, managerial, and institutional recommendations for ${effectiveCaseStudy} and stakeholders in ${course})
+5.5 Contribution to Knowledge (Theoretical, empirical, and practical contributions)
+5.6 Suggestions for Further Studies (Concrete directions for future researchers)
+
+${generalRules}`;
+    }
+  }
 
   if (chapterNumber === 1) {
     return `Write an exhaustive, publishable CHAPTER ONE (INTRODUCTION) for the undergraduate/postgraduate dissertation titled:

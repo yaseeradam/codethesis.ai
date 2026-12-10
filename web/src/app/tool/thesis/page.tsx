@@ -10,23 +10,23 @@ import {
   Sparkles,
   BookOpen,
   CheckCircle2,
-  ShieldCheck,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Layers,
-  Copy,
-  Check,
   RotateCcw,
   Loader2,
-  Building2,
-  UserCheck,
-  HelpCircle,
-  X
+  SlidersHorizontal,
 } from 'lucide-react';
 import CourseSelect from '@/components/ui/CourseSelect';
 import InstitutionSelect from '@/components/ui/InstitutionSelect';
 import AcademicTextRenderer from '@/components/ui/AcademicTextRenderer';
-import { getSuggestedCaseStudies, extractDomainFromTopic, stripTrailingReferences } from '@/lib/thesisHelpers';
+import {
+  extractDomainFromTopic,
+  stripTrailingReferences,
+  isSystemDesignThesis,
+} from '@/lib/thesisHelpers';
 
 export default function ThesisToolPage() {
   const { user } = useAuth();
@@ -39,12 +39,10 @@ export default function ThesisToolPage() {
   const [matricNumber, setMatricNumber] = useState(user?.matricNumber || '');
   const [session, setSession] = useState('2025/2026');
   const [faculty, setFaculty] = useState('');
-  const [researchType, setResearchType] = useState<'software' | 'hardware' | 'empirical'>('software');
+  const [researchType, setResearchType] = useState<'auto' | 'empirical' | 'software'>('auto');
+  const [institutionPreset, setInstitutionPreset] = useState<string>('fubk');
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
-  // Interactive parameter assistant modal state
-  const [showParamModal, setShowParamModal] = useState(false);
-
-  // Auto-populate from logged-in user profile
   useEffect(() => {
     if (user) {
       if (user.fullName) setStudentName(user.fullName.toUpperCase());
@@ -58,30 +56,48 @@ export default function ThesisToolPage() {
   const [includeDiagrams, setIncludeDiagrams] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [aiCustomContent, setAiCustomContent] = useState<{ [ch: number]: string }>({});
-  const [institutionPreset, setInstitutionPreset] = useState<string>('fubk');
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [freePreview, setFreePreview] = useState<{ toc: string[]; chapterOnePreview: string } | null>(null);
   const [supervisorFeedback, setSupervisorFeedback] = useState('');
   const [isRevising, setIsRevising] = useState(false);
-  const [showSoftwareUpsell, setShowSoftwareUpsell] = useState(false);
+  const [showVivaUpsell, setShowVivaUpsell] = useState(false);
 
-  const effectiveTopic = topic.trim() || 'Design and Implementation of an Automated System';
-  const effectiveInstitution = institution.trim() || 'Tertiary Institution';
+  const effectiveTopic = topic.trim() || 'Academic Research Project';
+  const effectiveCourse = course.trim() || 'Academic Studies';
+  const effectiveInstitution = institution.trim() || 'Nigerian University';
   const effectiveCaseStudy = caseStudy.trim() || extractDomainFromTopic(effectiveTopic);
+  const isSystemProject = isSystemDesignThesis(course, topic, researchType);
 
-  // Suggested case study chips based on current topic
-  const suggestedCaseStudies = getSuggestedCaseStudies(effectiveTopic, institution);
+  const chapterTitles: Record<number, string> = isSystemProject
+    ? {
+        1: 'Chapter 1: Introduction',
+        2: 'Chapter 2: Literature Review',
+        3: 'Chapter 3: System Analysis & Design',
+        4: 'Chapter 4: Implementation & Evaluation',
+        5: 'Chapter 5: Summary & Recommendations',
+      }
+    : {
+        1: 'Chapter 1: Introduction',
+        2: 'Chapter 2: Literature Review',
+        3: 'Chapter 3: Research Methodology',
+        4: 'Chapter 4: Data Presentation & Analysis',
+        5: 'Chapter 5: Summary, Conclusion & Recommendations',
+      };
 
   async function handleDownloadDocx() {
+    if (!topic.trim()) {
+      setSuccessBanner('Please enter your project or thesis topic first.');
+      setTimeout(() => setSuccessBanner(null), 3500);
+      return;
+    }
     setIsDownloading(true);
     await downloadAcademicFile(
       '/api/generate-thesis-docx',
       {
         topic: effectiveTopic,
-        course,
+        course: effectiveCourse,
         institution: effectiveInstitution,
         caseStudy: caseStudy.trim(),
         supervisor: supervisor.trim(),
@@ -91,14 +107,14 @@ export default function ThesisToolPage() {
         faculty: faculty.trim(),
         researchType,
         aiCustomContent,
-        includeDiagrams,
+        includeDiagrams: isSystemProject ? includeDiagrams : false,
         institutionPreset,
       },
       `5_Chapter_Thesis_${course ? course.replace(/\s+/g, '_') : 'Dissertation'}.docx`
     );
     setIsDownloading(false);
-    setShowSoftwareUpsell(true);
-    setSuccessBanner('Complete 5-Chapter Thesis (.docx) generated and downloaded with verified citations & aligned signature blocks!');
+    setShowVivaUpsell(true);
+    setSuccessBanner('Complete 5-Chapter Thesis (.docx) generated and downloaded!');
     setTimeout(() => setSuccessBanner(null), 5000);
   }
 
@@ -115,7 +131,7 @@ export default function ThesisToolPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: effectiveTopic,
-          course: course || 'Computer Science',
+          course: effectiveCourse,
           institution: effectiveInstitution,
         }),
       });
@@ -146,7 +162,7 @@ export default function ThesisToolPage() {
           chapterContent: aiCustomContent[activeChapter],
           supervisorFeedback: supervisorFeedback.trim(),
           topic: effectiveTopic,
-          course: course || 'Computer Science',
+          course: effectiveCourse,
           institution: effectiveInstitution,
         }),
       });
@@ -169,26 +185,18 @@ export default function ThesisToolPage() {
     }
   }
 
-  function handleStartGeneration() {
+  async function handleStartGeneration() {
     if (!topic.trim()) {
       setSuccessBanner('Please enter your research project topic first.');
       setTimeout(() => setSuccessBanner(null), 3000);
       return;
     }
 
-    // If case study is empty, prompt the user with the parameter assistant modal
-    if (!caseStudy.trim()) {
-      setShowParamModal(true);
-      return;
-    }
-
-    // Parameters are confirmed, proceed to execute AI generation
-    executeAiChapterGeneration(caseStudy.trim(), supervisor.trim());
-  }
-
-  async function executeAiChapterGeneration(targetCaseStudy: string, targetSupervisor: string) {
     setIsGenerating(true);
-    const resolvedCaseStudy = targetCaseStudy || extractDomainFromTopic(effectiveTopic);
+    const resolvedCaseStudy = effectiveCaseStudy;
+    const methodologyDesc = isSystemProject
+      ? 'System Analysis, Design, and Implementation'
+      : 'Empirical Academic Research, Theoretical Framework, Survey/Data Methodology, and Statistical Analysis';
 
     try {
       const res = await fetch('/api/ai/generate', {
@@ -199,21 +207,22 @@ export default function ThesisToolPage() {
           type: 'thesis_chapter',
           chapterNumber: activeChapter,
           topic: effectiveTopic,
-          course: course || 'Computer Science / Engineering',
+          course: effectiveCourse,
           institution: effectiveInstitution,
           caseStudy: resolvedCaseStudy,
-          supervisor: targetSupervisor,
-          prompt: `Synthesize comprehensive academic research text for Chapter ${activeChapter} on "${effectiveTopic}" with application to ${resolvedCaseStudy}, submitted to the Department of ${course || 'Computer Science'}${faculty.trim() ? `, ${faculty.trim()}` : ''} at ${effectiveInstitution}. Research Methodology Focus: ${researchType === 'hardware' ? 'Hardware / Embedded / IoT Prototype Design and Testing' : researchType === 'empirical' ? 'Empirical Survey, Questionnaire, and Statistical Analysis' : 'Software Engineering, SDLC, and System Implementation'}. Follow canonical NUC benchmark guidelines, rigorous APA 7th citations, and deep computational analysis without raw Markdown syntax or raw LaTeX.`,
+          researchType,
+          supervisor: supervisor.trim(),
+          prompt: `Synthesize comprehensive academic research text for ${chapterTitles[activeChapter]} on "${effectiveTopic}" (Study focus: ${resolvedCaseStudy}), submitted to the Department of ${effectiveCourse}${faculty.trim() ? `, ${faculty.trim()}` : ''} at ${effectiveInstitution}. Academic Approach: ${methodologyDesc}. Follow canonical Nigerian university (NUC) standards and APA 7th citations without raw Markdown symbols (** or ##) or raw LaTeX.`,
         }),
       });
       const data = await res.json();
       if (data.success && data.content) {
         const displayContent = activeChapter < 5 ? stripTrailingReferences(data.content) : data.content;
-        setAiCustomContent(prev => ({
+        setAiCustomContent((prev) => ({
           ...prev,
           [activeChapter]: displayContent,
         }));
-        setSuccessBanner(`Chapter ${activeChapter} synthesized successfully for ${resolvedCaseStudy}! Preview updated below.`);
+        setSuccessBanner(`${chapterTitles[activeChapter]} generated! Preview updated below.`);
         if (typeof data.remainingCredits === 'number' && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('credits-updated', { detail: { credits: data.remainingCredits } }));
         }
@@ -222,7 +231,7 @@ export default function ThesisToolPage() {
       }
     } catch (err: any) {
       console.warn('AI preview synthesis warning:', err);
-      setSuccessBanner('Synthesized chapter using standard departmental curriculum templates.');
+      setSuccessBanner('Could not connect to synthesis engine. Please try again.');
     } finally {
       setIsGenerating(false);
       setTimeout(() => setSuccessBanner(null), 5000);
@@ -232,10 +241,9 @@ export default function ThesisToolPage() {
   return (
     <AppLayout
       activeItem="thesis"
-      title="5-Chapter Thesis Generator"
-      subtitle="Generates ~18,000+ words target, APA 7th citations with verified Crossref DOIs, and 1.5-inch hardcover margins"
+      title="5-Chapter Thesis & Project Generator"
+      subtitle="Built for all university & polytechnic departments — Sciences, Management, Social Sciences, Arts, Health, Education, Law & Engineering"
     >
-      {/* Dynamic Success Banner */}
       {successBanner && (
         <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 rounded-2xl text-xs flex items-center justify-between shadow-xs animate-in fade-in duration-200">
           <div className="flex items-center gap-2">
@@ -252,231 +260,237 @@ export default function ThesisToolPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Input Pane */}
+        {/* Left Simplified Input Pane */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3.5">
-            <div className="flex items-center justify-between text-slate-900 font-bold text-xs uppercase tracking-wider mb-1">
-              <div className="flex items-center gap-2">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-slate-900 font-bold text-xs uppercase tracking-wider">
                 <FileText className="w-4 h-4 text-amber-500" />
-                <span>Dissertation Inputs</span>
+                <span>Quick Project Setup</span>
               </div>
-              <span className="text-[10px] text-amber-600 font-medium lowercase">NUC Format</span>
+              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                All Departments
+              </span>
             </div>
 
-            {/* Research Topic */}
+            {/* 1. Project / Thesis Topic */}
             <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700">Research Project Topic</label>
+              <label className="block text-xs font-bold text-slate-700">
+                1. Your Project / Thesis Topic <span className="text-rose-500">*</span>
+              </label>
               <textarea
-                rows={2}
+                rows={3}
                 value={topic}
-                onChange={e => setTopic(e.target.value)}
-                placeholder="e.g. Design and Implementation of an Automated Door security for Police Stations in Nigeria"
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="e.g. Impact of Microfinance Banks on Small Businesses in Kano State, or Prevalence of Malaria Among Pregnant Women"
                 className="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl p-2.5 text-xs text-slate-800 font-medium outline-none transition-all shadow-xs"
               />
             </div>
 
-            {/* Case Study / Target Organization (Separate from University) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-700 flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Case Study / Target Facility</span>
-                </label>
-                <span className="text-[10px] text-slate-500">Subject domain</span>
-              </div>
-              <input
-                type="text"
-                value={caseStudy}
-                onChange={e => setCaseStudy(e.target.value)}
-                placeholder={`e.g. ${suggestedCaseStudies[0] || 'Nigeria Police Force / Facility'}`}
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs text-slate-800 outline-none transition-all shadow-xs"
-              />
-              <p className="text-[10px] text-slate-500">
-                The agency, company, or facility being evaluated (separate from your awarding university).
-              </p>
-            </div>
-
-            {/* Degree-Awarding Institution */}
-            <div className="space-y-1">
-              <InstitutionSelect
-                value={institution}
-                onChange={setInstitution}
-                label="Degree-Awarding Institution"
-                placeholder="Search or enter institution..."
-              />
-              <p className="text-[10px] text-slate-500">
-                Your university or polytechnic awarding the B.Sc/HND degree.
-              </p>
-            </div>
-
-            {/* Course of Study */}
+            {/* 2. Course / Department */}
             <CourseSelect
               value={course}
               onChange={setCourse}
-              label="Course / Department"
+              label="2. Your Department / Course"
+              placeholder="e.g. Business Admin, Economics, Nursing, Mass Comm..."
             />
 
-            {/* Faculty & Research Methodology */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Faculty / School</label>
-                <input
-                  type="text"
-                  value={faculty}
-                  onChange={e => setFaculty(e.target.value)}
-                  placeholder="e.g. Faculty of Science"
-                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2.5 text-xs text-slate-800 outline-none shadow-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Research Type</label>
-                <select
-                  value={researchType}
-                  onChange={e => setResearchType(e.target.value as any)}
-                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2 text-xs text-slate-800 outline-none shadow-xs"
-                >
-                  <option value="software">Software / System</option>
-                  <option value="hardware">Hardware / IoT</option>
-                  <option value="empirical">Survey / Empirical</option>
-                </select>
-              </div>
-            </div>
+            {/* 3. Institution */}
+            <InstitutionSelect
+              value={institution}
+              onChange={setInstitution}
+              label="3. Your University / Polytechnic"
+              placeholder="Search or type your school..."
+            />
 
-            {/* School Formatting Preset */}
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700">University Formatting Preset</label>
-              <select
-                value={institutionPreset}
-                onChange={(e) => setInstitutionPreset(e.target.value)}
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2.5 text-xs text-slate-800 outline-none shadow-xs"
+            {/* Collapsible Optional Title Page & Formatting Drawer */}
+            <div className="border border-slate-200/90 rounded-xl overflow-hidden bg-slate-50/60">
+              <button
+                type="button"
+                onClick={() => setShowMoreOptions(!showMoreOptions)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/80 transition-colors cursor-pointer"
               >
-                <option value="fubk">FUBK (B.Sc, 1.5 Spacing, APA 7th)</option>
-                <option value="abu_zaria">ABU Zaria (B.Sc, Double Spacing, APA 7th)</option>
-                <option value="unilag">UNILAG (B.Sc, Double Spacing, APA 7th)</option>
-                <option value="futa">FUTA (B.Tech, Double Spacing, IEEE)</option>
-                <option value="ui">University of Ibadan (B.Sc, Double Spacing, APA 7th)</option>
-                <option value="futo">FUTO (B.Tech, 1.5 Spacing, IEEE)</option>
-                <option value="poly_nd">Polytechnic ND (1.5 Spacing, Harvard)</option>
-                <option value="poly_hnd">Polytechnic HND (1.5 Spacing, Harvard)</option>
-              </select>
-            </div>
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">Title Page &amp; Formatting (Optional)</div>
+                    <div className="text-[10px] text-slate-500">
+                      Name, matric no, supervisor, case study &amp; school style
+                    </div>
+                  </div>
+                </div>
+                {showMoreOptions ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                )}
+              </button>
 
-            {/* Project Supervisor */}
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1">
-                <UserCheck className="w-3.5 h-3.5 text-slate-500" />
-                <span>Project Supervisor</span>
-              </label>
-              <input
-                type="text"
-                value={supervisor}
-                onChange={e => setSupervisor(e.target.value)}
-                placeholder="e.g. Dr. A. B. Ibrahim (Ph.D) or Prof. C. O. Okon"
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs text-slate-800 outline-none transition-all shadow-xs"
-              />
-            </div>
+              {showMoreOptions && (
+                <div className="p-3.5 pt-2 border-t border-slate-200/80 bg-white space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Student Name</label>
+                      <input
+                        type="text"
+                        value={studentName}
+                        onChange={(e) => setStudentName(e.target.value.toUpperCase())}
+                        placeholder="SURNAME FIRSTNAME"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold uppercase text-slate-800 outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Matric / Reg No</label>
+                      <input
+                        type="text"
+                        value={matricNumber}
+                        onChange={(e) => setMatricNumber(e.target.value)}
+                        placeholder="e.g. U20/ECO/1024"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono text-slate-800 outline-none"
+                      />
+                    </div>
+                  </div>
 
-            {/* Student Name & Matric Number */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Student Name</label>
-                <input
-                  type="text"
-                  value={studentName}
-                  onChange={e => setStudentName(e.target.value.toUpperCase())}
-                  placeholder="e.g. SURNAME FIRSTNAME"
-                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs font-bold uppercase text-slate-800 outline-none transition-all shadow-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Matric No</label>
-                <input
-                  type="text"
-                  value={matricNumber}
-                  onChange={e => setMatricNumber(e.target.value)}
-                  placeholder="e.g. MATRIC/REG/0001"
-                  className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs font-mono text-slate-800 outline-none transition-all shadow-xs"
-                />
-              </div>
-            </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Supervisor Name</label>
+                      <input
+                        type="text"
+                        value={supervisor}
+                        onChange={(e) => setSupervisor(e.target.value)}
+                        placeholder="e.g. Dr. A. B. Ibrahim"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs text-slate-800 outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Academic Session</label>
+                      <input
+                        type="text"
+                        value={session}
+                        onChange={(e) => setSession(e.target.value)}
+                        placeholder="2025/2026"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono text-slate-800 outline-none"
+                      />
+                    </div>
+                  </div>
 
-            {/* Academic Session */}
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700">Academic Session</label>
-              <input
-                type="text"
-                value={session}
-                onChange={e => setSession(e.target.value)}
-                placeholder="e.g. 2025/2026"
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 rounded-xl px-2.5 text-xs font-mono text-slate-800 outline-none shadow-xs"
-              />
-            </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Faculty / School</label>
+                      <input
+                        type="text"
+                        value={faculty}
+                        onChange={(e) => setFaculty(e.target.value)}
+                        placeholder="e.g. Social Sciences"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs text-slate-800 outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-700">Case Study / Area</label>
+                      <input
+                        type="text"
+                        value={caseStudy}
+                        onChange={(e) => setCaseStudy(e.target.value)}
+                        placeholder="Auto-detected if blank"
+                        className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs text-slate-800 outline-none"
+                      />
+                    </div>
+                  </div>
 
-            {/* Architectural Diagrams & Screenshot Placement Guides Toggle */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  className="text-xs font-bold text-slate-800 flex items-center gap-1.5 cursor-pointer select-none"
-                  onClick={() => setIncludeDiagrams(!includeDiagrams)}
-                >
-                  <Layers className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Engineering Diagrams & Guides</span>
-                </label>
-                <input
-                  type="checkbox"
-                  checked={includeDiagrams}
-                  onChange={e => setIncludeDiagrams(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500 cursor-pointer rounded"
-                />
-              </div>
-              <p className="text-[10px] text-slate-500 leading-relaxed">
-                {includeDiagrams
-                  ? "Includes 9+ high-resolution figures (DFD Context, Architecture, ERD, Flowchart, UI Mockups) with explicit candidate screenshot guides."
-                  : "Generates a clean text-only dissertation without embedded diagrams or List of Figures."}
-              </p>
-            </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-700">School Formatting Style</label>
+                    <select
+                      value={institutionPreset}
+                      onChange={(e) => setInstitutionPreset(e.target.value)}
+                      className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs text-slate-800 outline-none"
+                    >
+                      <option value="fubk">Standard B.Sc / B.A (1.5 Spacing, APA 7th)</option>
+                      <option value="abu_zaria">ABU / UNILAG / UI (Double Spacing, APA 7th)</option>
+                      <option value="futa">B.Tech / Engineering (Double Spacing, IEEE)</option>
+                      <option value="poly_nd">Polytechnic ND (1.5 Spacing, Harvard)</option>
+                      <option value="poly_hnd">Polytechnic HND (1.5 Spacing, Harvard)</option>
+                    </select>
+                  </div>
 
-            {/* Primary Action Button */}
-            <button
-              onClick={handleStartGeneration}
-              disabled={isGenerating}
-              className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-2.5 px-4 rounded-xl text-xs shadow-md gold-shimmer flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50 mt-2 cursor-pointer"
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                  <span>Synthesizing Chapter {activeChapter}...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4 fill-slate-950" />
-                  <span>Generate 5-Chapter Thesis</span>
-                </>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-700">Project Format</label>
+                    <select
+                      value={researchType}
+                      onChange={(e) => setResearchType(e.target.value as any)}
+                      className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs text-slate-800 outline-none"
+                    >
+                      <option value="auto">
+                        Auto-Detect ({isSystemProject ? 'System / Design Project' : 'Research / Survey / Empirical'})
+                      </option>
+                      <option value="empirical">Research / Survey / Empirical (Ch 3: Methodology, Ch 4: Data Analysis)</option>
+                      <option value="software">System / Software Design (Ch 3: System Design, Ch 4: Implementation)</option>
+                    </select>
+                  </div>
+
+                  {isSystemProject && (
+                    <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
+                      <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Include System Diagrams</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={includeDiagrams}
+                        onChange={(e) => setIncludeDiagrams(e.target.checked)}
+                        className="w-4 h-4 accent-amber-500 rounded"
+                      />
+                    </label>
+                  )}
+                </div>
               )}
-            </button>
+            </div>
 
-            <button
-              onClick={handleFreePreview}
-              disabled={isPreviewing}
-              className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-xl text-xs border border-slate-200 flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {isPreviewing ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Generating Free Preview...</span>
-                </>
-              ) : (
-                <>
-                  <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Preview My Chapter 1 Free</span>
-                </>
-              )}
-            </button>
+            {/* Primary Action Buttons */}
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={handleDownloadDocx}
+                disabled={isDownloading}
+                className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-2.5 px-4 rounded-xl text-xs shadow-md gold-shimmer flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-50 cursor-pointer"
+              >
+                {isDownloading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                    <span>Compiling Full 5-Chapter Word (.docx)...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span>Download Full 5-Chapter Thesis (.docx)</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleFreePreview}
+                disabled={isPreviewing}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 px-4 rounded-xl text-xs border border-slate-200 flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isPreviewing ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Generating Free Preview...</span>
+                  </>
+                ) : (
+                  <>
+                    <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Preview My Chapter 1 Free</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Chapter Selector */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-1.5">
-            {[1, 2, 3, 4, 5].map(chNum => (
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 pb-1">
+              {isSystemProject ? 'System Design Structure' : 'Standard Research Structure'}
+            </div>
+            {[1, 2, 3, 4, 5].map((chNum) => (
               <button
                 key={chNum}
                 onClick={() => setActiveChapter(chNum)}
@@ -486,21 +500,17 @@ export default function ThesisToolPage() {
                     : 'text-slate-600 hover:bg-slate-50 border border-transparent'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <div className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] ${
-                    activeChapter === chNum ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-100 text-slate-600'
-                  }`}>
+                <div className="flex items-center gap-2 text-left">
+                  <div
+                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] flex-shrink-0 ${
+                      activeChapter === chNum ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
                     {chNum}
                   </div>
-                  <span>
-                    {chNum === 1 && 'Chapter 1: Introduction'}
-                    {chNum === 2 && 'Chapter 2: Literature Review'}
-                    {chNum === 3 && 'Chapter 3: System Analysis & Design'}
-                    {chNum === 4 && 'Chapter 4: Implementation & Testing'}
-                    {chNum === 5 && 'Chapter 5: Summary & Conclusion'}
-                  </span>
+                  <span>{chapterTitles[chNum]}</span>
                 </div>
-                <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                <ChevronRight className="w-3.5 h-3.5 opacity-60 flex-shrink-0" />
               </button>
             ))}
           </div>
@@ -510,79 +520,50 @@ export default function ThesisToolPage() {
         <div className="lg:col-span-8 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  NUC Standards Compliant
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                  NUC Standard &bull; {course || 'All Departments'}
                 </span>
                 {caseStudy && (
                   <span className="text-[10px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
-                    Case Study: {caseStudy}
+                    Study Focus: {caseStudy}
                   </span>
                 )}
               </div>
-              <h2 className="text-base font-bold text-slate-900 mt-1">
-                {activeChapter === 1 && 'Chapter One: Introduction'}
-                {activeChapter === 2 && 'Chapter Two: Literature Review'}
-                {activeChapter === 3 && 'Chapter Three: System Analysis and Design'}
-                {activeChapter === 4 && 'Chapter Four: Implementation and Testing'}
-                {activeChapter === 5 && 'Chapter Five: Summary, Conclusion, Recommendations'}
-              </h2>
+              <h2 className="text-base font-bold text-slate-900 mt-1">{chapterTitles[activeChapter]}</h2>
             </div>
 
             <div className="flex items-center gap-2">
               <button
-                onClick={handleDownloadDocx}
-                disabled={isDownloading}
+                onClick={handleStartGeneration}
+                disabled={isGenerating}
                 className="py-2 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
               >
-                {isDownloading ? (
+                {isGenerating ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Compiling DOCX...</span>
+                    <span>Writing Chapter {activeChapter}...</span>
                   </>
                 ) : (
                   <>
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download Full (.docx)</span>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Write Chapter {activeChapter}</span>
                   </>
                 )}
               </button>
             </div>
           </div>
 
-          {/* Diagrams & Visuals Notice in Preview */}
-          {includeDiagrams && activeChapter === 3 && (
-            <div className="bg-blue-50/80 border border-blue-200/90 rounded-xl p-3 text-xs text-blue-900 flex items-start gap-2.5">
-              <Layers className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold">Chapter 3 Vector Architecture Suite Enabled: </span>
-                <span className="text-blue-800">
-                  Includes 5 publication-ready diagrams in Word (.docx): Figure 3.1 (3-Tier Architecture), Figure 3.2 (DFD Context Diagram Level-0), Figure 3.3 (UML Use Case Specification), Figure 3.4 (3NF ERD Relational Schema), and Figure 3.5 (Operational Process Flowchart).
-                </span>
-              </div>
-            </div>
-          )}
-
-          {includeDiagrams && activeChapter === 4 && (
-            <div className="bg-blue-50/80 border border-blue-200/90 rounded-xl p-3 text-xs text-blue-900 flex items-start gap-2.5">
-              <Layers className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold">Chapter 4 Prototype Interfaces &amp; Screenshot Guides Enabled: </span>
-                <span className="text-blue-800">
-                  Includes 4 prototype figures (Figure 4.1 Login, Figure 4.2 Dashboard, Figure 4.3 Audit Trail, Figure 4.4 Automated PyTest Suite) complete with candidate screenshot placement instructions!
-                </span>
-              </div>
-            </div>
-          )}
-
           {/* Academic Content Preview Area */}
           <div className="font-serif text-slate-800 text-xs sm:text-sm leading-relaxed space-y-4 max-h-[600px] overflow-y-auto pr-2">
             {!aiCustomContent[activeChapter] ? (
               freePreview ? (
                 <div className="p-6 rounded-2xl bg-amber-50/40 border border-amber-200 text-slate-800 font-sans space-y-4">
-                  <div className="flex items-center justify-between border-b border-amber-200 pb-3">
+                  <div className="flex items-center justify-between border-b border-amber-200 pb-3 flex-wrap gap-2">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">Free Preview</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                        Free Preview
+                      </span>
                       <h4 className="text-sm font-bold text-slate-900 mt-1">Table of Contents &amp; Chapter 1 Sample</h4>
                     </div>
                     <button
@@ -604,7 +585,9 @@ export default function ThesisToolPage() {
                   <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
                     <div className="text-[10px] font-bold uppercase text-slate-500">Full Dissertation Structure</div>
                     {freePreview.toc.map((item, i) => (
-                      <div key={i} className="text-xs text-slate-700">&bull; {item}</div>
+                      <div key={i} className="text-xs text-slate-700">
+                        &bull; {item}
+                      </div>
                     ))}
                   </div>
                   <div className="bg-white border border-slate-200 rounded-xl p-4 font-serif text-xs sm:text-sm leading-relaxed whitespace-pre-line">
@@ -616,9 +599,9 @@ export default function ThesisToolPage() {
                   <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 mb-3 shadow-inner">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-bold text-slate-800 mb-1 font-sans">Chapter {activeChapter} Not Generated Yet</h4>
+                  <h4 className="text-sm font-bold text-slate-800 mb-1 font-sans">Ready to Write Your Project</h4>
                   <p className="text-xs text-slate-500 max-w-sm mb-4 leading-relaxed font-sans">
-                    Enter your dissertation topic and parameters on the left, then click <strong>&ldquo;Synthesize Chapter with AI&rdquo;</strong> to generate comprehensive academic text with APA 7th citations, or <strong>&ldquo;Download Full (.docx)&rdquo;</strong> to compile all 5 chapters.
+                    Just enter your <strong>Topic</strong>, <strong>Department</strong>, and <strong>School</strong> on the left—then click <strong>Download Full 5-Chapter Thesis (.docx)</strong> or preview any individual chapter right here.
                   </p>
                   <button
                     onClick={handleStartGeneration}
@@ -626,7 +609,7 @@ export default function ThesisToolPage() {
                     className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-transform active:scale-95 disabled:opacity-50 cursor-pointer font-sans"
                   >
                     {isGenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>Synthesize Chapter {activeChapter} with AI</span>
+                    <span>Write {chapterTitles[activeChapter]}</span>
                   </button>
                 </div>
               )
@@ -635,7 +618,7 @@ export default function ThesisToolPage() {
                 <div className="p-6 rounded-2xl bg-white border border-slate-200 text-slate-800 font-serif leading-relaxed text-xs sm:text-sm shadow-xs">
                   <div className="flex items-center gap-1.5 text-amber-800 font-bold text-xs mb-3 font-sans pb-2 border-b border-amber-100">
                     <Sparkles className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-                    <span>Synthesized AI Research Text for Chapter {activeChapter}</span>
+                    <span>{chapterTitles[activeChapter]}</span>
                   </div>
                   <AcademicTextRenderer content={aiCustomContent[activeChapter]} chapterNumber={activeChapter} />
                 </div>
@@ -643,14 +626,16 @@ export default function ThesisToolPage() {
                 {/* Supervisor Correction Rewrite Loop */}
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 font-sans space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Supervisor Correction Rewrite Loop</span>
-                    <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">1 Credit</span>
+                    <span className="text-xs font-bold text-slate-800">Supervisor Correction Rewrite</span>
+                    <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                      1 Credit
+                    </span>
                   </div>
                   <textarea
                     rows={2}
                     value={supervisorFeedback}
                     onChange={(e) => setSupervisorFeedback(e.target.value)}
-                    placeholder="Paste your supervisor's exact comment (e.g. 'Expand section 1.2 with recent 2024 Nigerian statistics' or 'Use Waterfall methodology in 3.1')..."
+                    placeholder="Paste your supervisor's comment (e.g. 'Add recent 2024 CBN statistics to 1.1' or 'Include Taro Yamane sample size calculation in 3.5')..."
                     className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-sky-500"
                   />
                   <button
@@ -667,7 +652,7 @@ export default function ThesisToolPage() {
           </div>
 
           {/* Thesis-to-Viva Upsell Banner */}
-          {showSoftwareUpsell && (
+          {showVivaUpsell && (
             <div className="bg-gradient-to-r from-indigo-900 to-blue-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
               <div className="space-y-0.5">
                 <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">Next Step for Your Defense</div>
@@ -676,7 +661,7 @@ export default function ThesisToolPage() {
                 </p>
               </div>
               <a
-                href={`/tool/viva-presentation`}
+                href="/tool/viva-presentation"
                 className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl whitespace-nowrap flex items-center gap-1.5"
               >
                 <span>Generate Viva Deck (1 credit)</span>
@@ -686,164 +671,6 @@ export default function ThesisToolPage() {
           )}
         </div>
       </div>
-
-      {/* Interactive Research Parameter Assistant Modal */}
-      {showParamModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Confirm Research Parameters</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Ensure the AI analyzes the right operational facility
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowParamModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
-              <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Your Research Topic:</div>
-              <div className="font-semibold text-slate-900">&ldquo;{effectiveTopic}&rdquo;</div>
-              <div className="text-[10px] text-amber-700 mt-1">
-                Note: Your degree is awarded by <strong>{effectiveInstitution}</strong>. The operational case study should be the agency or organization where the system is deployed.
-              </div>
-            </div>
-
-            {/* Smart Suggested Case Studies */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-800">
-                Suggested Case Study Organizations:
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {suggestedCaseStudies.map((sug, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setCaseStudy(sug)}
-                    className={`text-xs px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
-                      caseStudy === sug
-                        ? 'bg-amber-500 border-amber-600 text-slate-950 font-bold shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    {sug}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Custom Case Study Input */}
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-800">
-                Or enter specific operational facility:
-              </label>
-              <input
-                type="text"
-                value={caseStudy}
-                onChange={e => setCaseStudy(e.target.value)}
-                placeholder="e.g. Nigeria Police Force, Birnin Kebbi Divisional Headquarters"
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs text-slate-800 outline-none transition-all shadow-xs"
-              />
-            </div>
-
-            {/* Supervisor Input */}
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-800 flex items-center justify-between">
-                <span>Project Supervisor (Optional):</span>
-                <span className="text-[10px] text-slate-500 font-normal">Appears on Certification Page</span>
-              </label>
-              <input
-                type="text"
-                value={supervisor}
-                onChange={e => setSupervisor(e.target.value)}
-                placeholder="e.g. Dr. A. B. Ibrahim (Ph.D)"
-                className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 rounded-xl px-2.5 text-xs text-slate-800 outline-none transition-all shadow-xs"
-              />
-            </div>
-
-            {/* Visual Engineering Diagrams Option */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-800 flex items-center justify-between">
-                <span>Visual Diagrams &amp; Screenshot Guides:</span>
-                <span className="text-[10px] text-amber-600 font-semibold">{includeDiagrams ? '9+ Figures Enabled' : 'Text-Only'}</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIncludeDiagrams(true)}
-                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    includeDiagrams
-                      ? 'bg-amber-500/10 border-amber-500 text-amber-950 font-bold ring-2 ring-amber-500/20'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="text-xs font-bold flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Include Diagrams (9+)</span>
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-1 font-normal leading-tight">
-                    Architecture, DFD Context, ERD, Flowchart, UI &amp; screenshot placement guides.
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIncludeDiagrams(false)}
-                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    !includeDiagrams
-                      ? 'bg-amber-500/10 border-amber-500 text-amber-950 font-bold ring-2 ring-amber-500/20'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="text-xs font-bold flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Text-Only Thesis</span>
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-1 font-normal leading-tight">
-                    Pure academic dissertation text without embedded diagrams or List of Figures.
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const defaultDomain = extractDomainFromTopic(effectiveTopic);
-                  setCaseStudy(defaultDomain);
-                  setShowParamModal(false);
-                  executeAiChapterGeneration(defaultDomain, supervisor.trim());
-                }}
-                className="px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                Use Generalized National Study
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const chosen = caseStudy.trim() || extractDomainFromTopic(effectiveTopic);
-                  setShowParamModal(false);
-                  executeAiChapterGeneration(chosen, supervisor.trim());
-                }}
-                className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-transform active:scale-95 cursor-pointer"
-              >
-                Confirm & Synthesize Chapter {activeChapter}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </AppLayout>
   );
 }

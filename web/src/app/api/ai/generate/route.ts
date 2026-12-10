@@ -30,9 +30,10 @@ export async function POST(req: NextRequest) {
     const rawBody: any = await req.json();
     const type = rawBody.type || (rawBody.toolId === 'thesis' ? 'thesis_chapter' : rawBody.toolId === 'assignment' ? 'assignment' : 'freeform');
     const topic = rawBody.topic || rawBody.context?.topic || rawBody.projectName || '';
-    const course = rawBody.course || rawBody.context?.course || rawBody.department || 'Computer Science / Engineering';
+    const course = rawBody.course || rawBody.context?.course || rawBody.department || 'Academic Studies';
     const institution = rawBody.institution || rawBody.context?.institution || 'Nigerian Tertiary Institution';
     const caseStudy = rawBody.caseStudy ? rawBody.caseStudy.trim() : '';
+    const researchType = rawBody.researchType || 'auto';
     const chapterNumber = rawBody.chapterNumber;
     const prompt = rawBody.prompt || rawBody.userQuery || '';
     const deductCredits = rawBody.deductCredits === true;
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
       creditInfo = { remainingCredits: creditResult.remainingCredits, cost: creditResult.cost };
     }
 
-    const systemPrompt = `You are CodeThesis AI, the authoritative academic engineering and scientific copilot for tertiary university dissertations, technical defenses, and coursework in Nigeria.
+    const systemPrompt = `You are CodeThesis AI, a distinguished university professor and dissertation supervisor in the Department of ${course} at ${institution}.
 Topic: "${topic || prompt}"
 Department / Course: "${course}"
 Awarding Institution: "${institution}"
@@ -78,6 +79,7 @@ Adhere strictly to formal academic English, APA 7th referencing with Crossref DO
             institution,
             chapterNumber: chNum,
             caseStudy,
+            researchType,
           });
           const res = await generateAcademicAI({
             prompt: chPrompt,
@@ -116,6 +118,7 @@ Adhere strictly to formal academic English, APA 7th referencing with Crossref DO
         institution,
         chapterNumber: Number(chapterNumber),
         caseStudy,
+        researchType,
       });
     } else if (!userQuery) {
       userQuery = `Generate an exhaustive academic section on the topic: "${topic}". Include introduction, theoretical framework, methodology/implementation analysis. Do NOT append references at the end.`;

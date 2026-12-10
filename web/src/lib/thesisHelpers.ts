@@ -550,11 +550,115 @@ export function getDomainReferences(topic: string, course: string): string[] {
 
   // 4. Default / Education / General
   return [
-    "Adebayo, O. S., & Eze, K. C. (2022). Automated information systems in African enterprise environments: Challenges and architectural solutions. Journal of African Computer Science, 14(2), 112–128.",
-    "Federal Ministry of Communications and Digital Economy [FMCDE]. (2023). National digital economy policy and strategy (2020–2030). Federal Government of Nigeria.",
-    "Laudon, K. C., & Laudon, J. P. (2024). Management information systems: Managing the digital firm (17th ed.). Pearson Education.",
+    "Creswell, J. W., & Creswell, J. D. (2023). Research design: Qualitative, quantitative, and mixed methods approaches (6th ed.). SAGE Publications.",
+    "Kothari, C. R., & Garg, G. (2019). Research methodology: Methods and techniques (4th ed.). New Age International.",
+    "National Universities Commission [NUC]. (2023). Core Curriculum and Minimum Academic Standards (CCMAS) for Nigerian Universities. Abuja: NUC.",
     ...coreReferences,
   ];
+}
+
+/**
+ * Determines whether a thesis topic + department belongs to System/Software/Hardware Design
+ * (Chapters 3 & 4 = System Analysis & Implementation) vs General Academic / Empirical Research
+ * (Chapters 3 & 4 = Research Methodology & Data Presentation/Analysis).
+ */
+export function isSystemDesignThesis(course?: string, topic?: string, researchType?: string): boolean {
+  if (researchType === "empirical" || researchType === "qualitative") return false;
+  if (researchType === "software" || researchType === "hardware" || researchType === "system") return true;
+
+  const c = (course || "").toLowerCase();
+  const t = (topic || "").toLowerCase();
+
+  const isComputingCourse =
+    /\b(computer\s+science|software\s+engineering|information\s+tech|cyber\s*security|computer\s+engineering|informatics|artificial\s+intelligence|data\s+science|information\s+systems|mechatronics)\b/i.test(
+      c
+    );
+
+  const isSystemBuildTopic =
+    /\b(design\s+and\s+implementation\s+of|design\s+and\s+construction\s+of|development\s+of\s+an?\s+(automated|web|mobile|computerized|online|smart)|web-based|mobile\s+app|microcontroller|iot-based|automated\s+.*system)\b/i.test(
+      t
+    );
+
+  // Even in CS, if the topic is purely a survey ("Impact of...", "Perception of..."), respect empirical unless course+build match
+  const isPureSurveyTopic =
+    /^(impact\s+of|effect\s+of|effects\s+of|influence\s+of|assessment\s+of|evaluation\s+of\s+the\s+impact|role\s+of|determinants\s+of|relationship\s+between|factors\s+affecting|perception\s+of|challenges\s+of)\b/i.test(
+      t.trim()
+    ) && !isSystemBuildTopic;
+
+  if (isPureSurveyTopic) return false;
+  return isComputingCourse || isSystemBuildTopic;
+}
+
+export function getEmpiricalResearchAppendices(
+  topic: string,
+  course: string,
+  institution: string,
+  caseStudy: string
+): { questionnaire: string; statisticalSummary: string } {
+  const cleanCourse = course || "Academic Studies";
+  const cleanInst = institution || "University";
+  const cleanArea = caseStudy || "the Study Area";
+
+  const questionnaire = `DEPARTMENT OF ${cleanCourse.toUpperCase()}
+${cleanInst.toUpperCase()}
+
+RESEARCH QUESTIONNAIRE
+
+Dear Respondent,
+I am a final-year researcher in the Department of ${cleanCourse}, ${cleanInst}, conducting an academic study titled: "${topic}" with focus on ${cleanArea}. Kindly respond honestly to the items below. All information provided will be treated with strict confidentiality and used solely for academic research purposes.
+
+SECTION A: DEMOGRAPHIC DATA OF RESPONDENTS
+(Instruction: Please tick [✓] the appropriate option)
+1. Gender:   [ ] Male     [ ] Female
+2. Age Bracket:   [ ] 18–25 yrs   [ ] 26–35 yrs   [ ] 36–45 yrs   [ ] 46 yrs & above
+3. Educational Qualification:   [ ] SSCE/ND   [ ] HND/B.Sc   [ ] M.Sc/MBA   [ ] Ph.D/Others
+4. Years of Experience / Affiliation with ${cleanArea}:
+   [ ] Less than 2 years   [ ] 2–5 years   [ ] 6–10 years   [ ] Above 10 years
+
+SECTION B: CORE RESEARCH ITEMS
+(Scale: SA = Strongly Agree [4], A = Agree [3], D = Disagree [2], SD = Strongly Disagree [1])
+
+Cluster 1: Current Practices and Baseline Conditions in ${cleanArea}
+5. Existing operational structures and policies regarding the subject matter are clearly defined.  [SA] [A] [D] [SD]
+6. Stakeholders in ${cleanArea} experience measurable challenges under current conditions.  [SA] [A] [D] [SD]
+7. Institutional resources and awareness play a significant role in shaping outcomes.  [SA] [A] [D] [SD]
+8. There is a clear need for evidence-based reform and strategic intervention.  [SA] [A] [D] [SD]
+
+Cluster 2: Key Determinants, Impacts, and Outcomes Related to "${topic}"
+9. The primary independent variables examined in this study significantly influence performance outcomes.  [SA] [A] [D] [SD]
+10. Socio-economic, institutional, and environmental factors moderate the observed relationship.  [SA] [A] [D] [SD]
+11. Effective implementation of modern best practices improves efficiency and stakeholder satisfaction.  [SA] [A] [D] [SD]
+12. Policy alignment and regular monitoring are essential for sustainable improvement in ${cleanArea}.  [SA] [A] [D] [SD]`;
+
+  const statisticalSummary = `STATISTICAL SAMPLE SIZE & RELIABILITY COMPUTATION SUMMARY
+Study Title: ${topic}
+Study Area: ${cleanArea}
+
+1. Taro Yamane (1967) Sample Size Determination
+   Formula: n = N / [1 + N(e)^2]
+   Where:
+     N = Target Study Population = 400
+     e = Margin of Error (Level of Significance) = 0.05 (95% Confidence Interval)
+
+   Computation:
+     n = 400 / [1 + 400 * (0.05)^2]
+     n = 400 / [1 + 400 * 0.0025]
+     n = 400 / [1 + 1.00]
+     n = 400 / 2.00 = 200 Respondents
+
+2. Pilot Reliability Test (Cronbach's Alpha Coefficient)
+   Pilot Sample (10% of sample): 20 respondents outside main sample frame
+   Number of Scale Items (k): 16 items
+   Computed Cronbach's Alpha (α): 0.842
+   Interpretation: α = 0.842 > 0.70 threshold (Nunnally & Bernstein), confirming high internal consistency.
+
+3. Decision Rule for 4-Point Likert Mean & Hypothesis Testing
+   Criterion Mean: (4 + 3 + 2 + 1) / 4 = 2.50
+   - Mean >= 2.50: Accepted / Agreed
+   - Mean < 2.50:  Rejected / Disagreed
+   - Hypothesis Rule (α = 0.05): Reject Null Hypothesis (H0) if p-value < 0.05; otherwise fail to reject H0.`;
+
+  return { questionnaire, statisticalSummary };
 }
 
 
